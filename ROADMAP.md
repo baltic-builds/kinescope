@@ -481,6 +481,19 @@ those are replaced by the patch 51 list above. The tunnel rows, the search strip
 
 ## Technical debt
 
+- **Windows distribution (patch 73) is not confirmed.** Check on a Windows 11 PC: `install-windows.ps1` on a ZIP downloaded in a browser gives a first launch without the SmartScreen prompt; `ciadpi.exe` is not quarantined (if it is: submit it at
+  https://www.microsoft.com/wdsi/filesubmission, then `defender-exclusion.ps1` as a last resort). Open decision: making the repository public and applying to the SignPath Foundation is the only free route to a certificate SmartScreen respects.
+  Smart App Control (Windows 11, enforcement mode) can block unknown unsigned apps outright and cannot be turned back on once turned off; if the work PC has it, test there before a trip.
+- **Windows release workflow (patch 72) has not run.** Open points: WiX 3 availability on the runner for `packageMsi` (if missing, install it in the workflow); the `.msi` / portable folder paths under `windows/build/compose/binaries`; the size of the MSI (ffmpeg shared build is ~90 MB zipped);
+  whether `7z` is on PATH (it is on current GitHub Windows images). SmartScreen will warn: the build is not signed.
+- **Windows patch 71 (screens) was never compiled in the sandbox.** The first `./gradlew -p windows compileKotlin` is the check; expect small Compose API mismatches (parameter names) in `desktop/ui/` and `Main.kt`. Fix them there, not in shared code.
+  The navigation icons are text glyphs (no icon library, no image files); the app and tray icon are drawn in code. A real `.ico` for the installer is open.
+- **Windows patch 70 (bypass) is not confirmed.** Check: the quick strategy check finds strategies on the restricted network; the route comes up; the browser window loads YouTube through it; a dead strategy is replaced on the same port; no `ciadpi.exe` survives closing the app.
+  Chromium honours `--proxy-server=socks5://` with remote DNS; verify that on the target machine (a DNS leak would show as a name that fails to resolve).
+- **Windows patch 69 (downloads) is not confirmed.** Check the real `yt-dlp.exe` with `--js-runtimes quickjs:<path>` on a public video; confirm the option set is accepted by the bundled yt-dlp version (the phone's `youtubedl-android` is a different build).
+- **Windows patch 68 (foundation) is not confirmed.** Needs `./gradlew -p windows test` to pass on the machine that builds (the sandbox could not run Gradle or reach Maven Central). The versions chosen without a build to prove them:
+  Compose Multiplatform `1.9.3` with Kotlin `2.2.20` (a pairing other projects use; 1.12.x needs Kotlin language 2.2 and was not tried) and `com.vaadin.external.google:android-json:0.0.20131108.vaadin1` (Android's own `org.json`; the coordinate was
+  confirmed on Maven Central). If the build fails on a plugin or version, fix the version in `windows/build.gradle.kts` first. See `WINDOWS.md`.
 - **`CoarseFineLocation` is a warning, not an error (patch 67); the cause is open.** Patch 66 declared `ACCESS_COARSE_LOCATION` next to `ACCESS_FINE_LOCATION`, yet `lintDebug` kept reporting
   `AndroidManifest.xml:18 [CoarseFineLocation]`. The check reads the MERGED manifest, so that manifest lacked the permission or lint used a different one; the sandbox could not run lint.
   Patch 67 only lowers this check to a warning (`lint { warning += ... }` in `app/build.gradle.kts`). To close it, after a build run

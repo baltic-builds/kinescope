@@ -1,0 +1,255 @@
+package com.kinescope.desktop.core
+
+import android.content.Context
+import com.kinescope.app.AppLog
+import com.kinescope.app.BypassVpnController
+import com.kinescope.app.DpiBypass
+import com.kinescope.app.DpiEngine
+import com.kinescope.app.DpiEngineSession
+import com.kinescope.app.DpiPrefs
+import com.kinescope.app.DpiStrategyParser
+import com.kinescope.app.DpiStrategyStore
+import com.kinescope.app.NetClassWatcher
+import com.kinescope.app.Reach
+import com.kinescope.app.SearchGoal
+import com.kinescope.app.StrategyOutcome
+import com.kinescope.desktop.platform.Str
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+/** What the strategy check shows on screen. [text] is already in the user's language. */
+data class SearchState(val running: Boolean = false, val text: String = "", val fraction: Float? = null, val finished: Boolean = false)
+
+/**
+ * The bypass of the Windows app: the strategy check (the same shared search, ranking and router as on the phone) and the YouTube
+ * route ("Watch YouTube"): one long-lived engine on a fixed local port that a dedicated browser window uses.
+ *
+ * The route watches itself: a health probe through the engine every [MONITOR_SECONDS]; two failures in a row mark the strategy as
+ * weak evidence against it in the shared memory, and the engine restarts on the SAME port with the next strategy of the chain, so
+ * the open browser window just carries on.
+ */
+class BypassManager(private val context: Context, private val downloads: DownloadManager) {
+    private val searchMutable = MutableStateFlow(SearchState())
+    val search: StateFlow<SearchState> = searchMutable.asStateFlow()
+
+    private val stopSearch = AtomicBoolean(false)
+    private val searching = AtomicBoolean(false)
+
+    @Volatile private var routeSession: DpiEngineSession? = null
+    @Volatile private var routeLine: String? = null
+    @Volatile var routePort: Int = 0
+        private set
+    private val routeStop = AtomicBoolean(false)
+    private var monitor: Thread? = null
+
+    // ---- strategy check --------------------------------------------------------------------------------------------
+
+    fun isSearching(): Boolean = searching.get()
+
+    /** Starts the check in the background: [full] tests every strategy, otherwise it stops at three good ones. No-op while one runs. */
+    fun startSearch(full: Boolean) {
+        if (!searching.compareAndSet(false, true)) return
+        stopSearch.set(false)
+        searchMutable.value = SearchState(running = true, text = Str("bypass_search_starting"))
+        Thread({ runSearch(full) }, "strategy-search").apply { isDaemon = true }.start()
+    }
+
+    fun stopSearch() {
+        stopSearch.set(true)
+    }
+
+    private fun runSearch(full: Boolean) {
+        val resume = downloads.suspendAll()
+        try {
+            val cls = NetClassWatcher.current(context)
+            val directWorks = DpiBypass.directConnectionWorks()
+            val probeLine = (DpiStrategyStore.verifiedChain(context, cls) + DpiStrategyStore.candidates(context)).firstOrNull()
+            if (probeLine != null && DpiBypass.reach(context, cls, probeLine) { stopSearch.get() } == Reach.NO_ROUTE) {
+                finish(Str("bypass_search_no_route"))
+                return
+            }
+            val results = DpiBypass.search(
+                context,
+                cls,
+                goal = if (full) null else SearchGoal.GOOD,
+                isCancelled = { stopSearch.get() },
+                onProgress = { snapshot ->
+                    val fraction = if (snapshot.total > 0) snapshot.index.toFloat() / snapshot.total else null
+                    searchMutable.value = SearchState(
+                        running = true,
+                        text = Str("bypass_search_progress", snapshot.index, snapshot.total, snapshot.good),
+                        fraction = fraction
+                    )
+                }
+            )
+            if (!DpiBypass.recordSearch(context, cls, results)) {
+                finish(Str("bypass_search_network_changed"))
+                return
+            }
+            if (stopSearch.get()) {
+                val kept = results.any { it.fullPass && it.deepOk } &&
+                    DpiBypass.applySearchResults(context, cls, results, keepProven = false, partial = true)
+                finish(Str(if (kept) "bypass_search_partial" else "bypass_search_stopped"))
+                return
+            }
+            DpiPrefs.setHasRunInitialSearch(context, true)
+            DpiPrefs.setLastSearchAt(context, System.currentTimeMillis())
+            if (DpiBypass.applySearchResults(context, cls, results, keepProven = false)) {
+                DpiPrefs.setEnabled(context, true)
+                finish(Str(if (directWorks) "bypass_search_found_direct" else "bypass_search_found"))
+            } else {
+                finish(Str("bypass_search_none"))
+            }
+        } catch (e: Exception) {
+            AppLog.e("Bypass", "Strategy check failed", e)
+            finish(Str("bypass_operation_failed"))
+        } finally {
+            searching.set(false)
+            resume()
+        }
+    }
+
+    private fun finish(text: String) {
+        searchMutable.value = SearchState(running = false, text = text, finished = true)
+    }
+
+    // ---- strategy choice -----------------------------------------------------------------------------------------
+
+    /** True while the router chooses: nothing is pinned for the current connection class. */
+    fun isAutomatic(): Boolean = DpiPrefs.pinned(context, NetClassWatcher.current(context)) == null
+
+    fun setAutomatic(on: Boolean) {
+        val cls = NetClassWatcher.current(context)
+        if (on) DpiPrefs.unpin(context, cls)
+        else (DpiStrategyStore.chain(context, cls).firstOrNull())?.let { DpiPrefs.pin(context, cls, it) }
+        if (isRouteActive()) restartRoute()
+    }
+
+    fun pinStrategy(line: String) {
+        DpiPrefs.pin(context, NetClassWatcher.current(context), line)
+        if (isRouteActive()) restartRoute()
+    }
+
+    /** The strategies of the current chain with their flower names, best first. */
+    fun chainWithNames(): List<Pair<String, String>> {
+        val cls = NetClassWatcher.current(context)
+        val book = DpiStrategyStore.names(context)
+        return DpiStrategyStore.chain(context, cls).map { it to book.nameOf(it) }
+    }
+
+    // ---- the YouTube route ---------------------------------------------------------------------------------------
+
+    fun isRouteActive(): Boolean = BypassVpnController.state.value.active
+
+    /** Starts the route (if it is not up) and opens the browser window. Returns false with a message key when it cannot. */
+    fun watchYouTube(): String? {
+        if (!isRouteActive() && !startRoute()) {
+            return BypassVpnController.state.value.errorKey ?: "bypass_route_failed"
+        }
+        return if (BrowserLauncher.launch(DesktopSettings.watchBrowser(context), routePort)) null else "bypass_no_browser"
+    }
+
+    @Synchronized
+    fun startRoute(): Boolean {
+        if (isRouteActive()) return true
+        BypassVpnController.update { it.copy(starting = true, errorKey = null) }
+        routeStop.set(false)
+        val ok = bringUpOnChain(null)
+        BypassVpnController.update { it.copy(starting = false, active = ok, errorKey = if (ok) null else "bypass_route_failed") }
+        if (ok) {
+            monitor = Thread(::monitorLoop, "route-monitor").apply { isDaemon = true; start() }
+        }
+        return ok
+    }
+
+    @Synchronized
+    fun stopRoute() {
+        routeStop.set(true)
+        monitor?.interrupt()
+        monitor = null
+        routeSession?.close()
+        routeSession = null
+        routeLine = null
+        DpiEngine.reclaimVpn()
+        BypassVpnController.update { it.copy(starting = false, active = false) }
+    }
+
+    private fun restartRoute() {
+        stopRoute()
+        startRoute()
+    }
+
+    /** Starts the engine with the first strategy of the chain that comes up and passes a health probe; [skip] is tried last. */
+    private fun bringUpOnChain(skip: String?): Boolean {
+        val cls = NetClassWatcher.current(context)
+        val chain = DpiStrategyStore.chain(context, cls).let { c -> if (skip != null && c.size > 1) c.filterNot { it == skip } + skip else c }
+        for (line in chain) {
+            val parsed = DpiStrategyParser.parse(line) as? DpiStrategyParser.Parsed.Ok ?: continue
+            val session = DpiEngine.startForVpn(context, parsed.args, preferredPort = routePort.takeIf { it > 0 }) ?: continue
+            if (DpiBypass.checkHealth(session.port).ok) {
+                routeSession = session
+                routeLine = line
+                routePort = session.port
+                AppLog.i("Route", "up port=${session.port}")
+                return true
+            }
+            DpiPrefs.recordOutcome(context, cls, line, StrategyOutcome.SOFT_BAD)
+            session.close()
+        }
+        return false
+    }
+
+    private fun monitorLoop() {
+        var failures = 0
+        while (!routeStop.get()) {
+            try {
+                Thread.sleep(MONITOR_SECONDS * 1_000L)
+            } catch (_: InterruptedException) {
+                return
+            }
+            if (routeStop.get()) return
+            val session = routeSession
+            val alive = session != null && session.isAlive && DpiBypass.checkHealth(session.port, tries = 1).ok
+            if (alive) {
+                failures = 0
+                routeLine?.let { DpiPrefs.recordOutcome(context, NetClassWatcher.current(context), it, StrategyOutcome.REAL_OK) }
+                continue
+            }
+            failures++
+            if (failures < 2) continue
+            failures = 0
+            val bad = routeLine
+            AppLog.w("Route", "route unhealthy, switching strategy")
+            if (bad != null) DpiPrefs.recordOutcome(context, NetClassWatcher.current(context), bad, StrategyOutcome.SOFT_BAD)
+            synchronized(this) {
+                if (routeStop.get()) return
+                routeSession?.close()
+                routeSession = null
+                DpiEngine.reclaimVpn()
+                val ok = bringUpOnChain(bad)
+                BypassVpnController.update { it.copy(active = ok, errorKey = if (ok) null else "bypass_route_failed") }
+                if (!ok) return
+            }
+        }
+    }
+
+    // ---- maintenance ---------------------------------------------------------------------------------------------
+
+    /** Every 30 days: refresh the strategy list and update yt-dlp. Runs in the background; a failure is only logged. */
+    fun maintenanceIfDue(now: Long = System.currentTimeMillis()) {
+        if (now - DesktopSettings.lastToolsUpdate(context) < THIRTY_DAYS_MS) return
+        Thread({
+            runCatching { DpiStrategyStore.update(context) }.onFailure { AppLog.e("Maintenance", "Strategy list refresh failed", it) }
+            runCatching { Tools.updateYtDlp() }
+            DesktopSettings.setLastToolsUpdate(context, System.currentTimeMillis())
+        }, "maintenance").apply { isDaemon = true }.start()
+    }
+
+    private companion object {
+        const val MONITOR_SECONDS = 20L
+        const val THIRTY_DAYS_MS = 30L * 24 * 60 * 60 * 1000
+    }
+}

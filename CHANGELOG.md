@@ -12,6 +12,54 @@ Patches are cumulative and applied in order (01, 02, 03, ...). See each
 patch's own `.py` script for the exact, idempotent, exact-match-guarded
 edits it makes.
 
+## Patch 73 -- Windows distribution: portable first, install script, optional signing, engine metadata
+
+The release workflow now makes the portable ZIP the main artifact (`SHA256SUMS.txt` and `install-windows.ps1` are published next to it); the MSI is opt-in (`build_msi`), which also removes the WiX dependency from the default path.
+`install-windows.ps1` unpacks the ZIP into `%LOCALAPPDATA%\Kinescope\app`, verifies an optional SHA-256, removes the Mark of the Web from every file (the thing SmartScreen actually keys on) and adds a Start Menu shortcut. Optional signing:
+with the secrets `WINDOWS_SIGN_PFX_BASE64` / `WINDOWS_SIGN_PFX_PASSWORD` the workflow signs `ciadpi.exe`, `Kinescope.exe` (and the MSI) with a time-stamp; `make-signing-cert.ps1` creates your own self-signed certificate and prints the secrets,
+`trust-signing-cert.ps1` trusts it on another PC. `ciadpi.exe` now carries version information and an `asInvoker` manifest (windres). `defender-exclusion.ps1` is an opt-in helper for one folder on your own PC. No free certificate that
+SmartScreen trusts exists for a private repository; `WINDOWS.md` says what does (SignPath Foundation, public open-source projects) and what none of this can promise. Sandbox: the engine rebuilt with its metadata (mingw), all four scripts
+parsed by the real PowerShell parser, the install script run end to end on Linux PowerShell (checksum accepted and rejected), every bash block of the workflow syntax-checked and the packaging step run against a fake app tree.
+Not run on Windows or on GitHub yet.
+
+## Patch 72 -- Windows release workflow
+
+`.github/workflows/build-windows-release.yml` (manual, `windows-latest`): validates the version, builds `ciadpi.exe` with MSYS2 mingw, downloads yt-dlp (SHA-256 checked against the release's SHA2-256SUMS), qjs and ffmpeg,
+smoke-tests them, runs the Windows tests with the real engine, builds a per-user MSI and a portable ZIP, checks that the tools are inside the package, uploads a backup artifact and publishes a GitHub Release tagged `windows-v<version>`.
+`THIRD_PARTY_NOTICES.md` lists the Windows components. Not run yet: the first real run is the check.
+
+## Patch 71 -- Windows app: screens, tray, start with Windows
+
+Compose Desktop (Material 3) screens: Home (status, heartbeat line, "Watch YouTube", route switch, automatic strategy switch with a manual drop-down, hints), Queue (add by paste, formats, pause / resume / stop / format),
+Library, Settings (bypass, browser, folder, cookies, language, tray, start with Windows, tools, logs) and Logs with Copy. Navigation rail when the window is wide, bottom bar when narrow. A tray icon with notifications;
+closing the window keeps downloads running in the tray (a setting). One instance only. First launch runs the quick strategy check. UI code could not be compiled in the sandbox (no access to Maven Central); it was syntax-checked
+and every string it asks for is checked by a unit test. Not confirmed on a Windows machine.
+
+## Patch 70 -- Windows bypass: strategy check, YouTube route, upkeep
+
+`BypassManager` drives the shared search (quick: stop at three good strategies; full: every strategy), applies the results through the same ranking and router, and runs the YouTube route: one long-lived engine on a
+fixed local port that `BrowserLauncher` points a separate browser window at (Edge, Chrome or Firefox, own profile, proxy on its command line or in its `user.js`), so nothing else on the PC changes. The route is probed every
+20 s; two failures in a row count as weak evidence against the strategy in the shared memory and the engine restarts on the SAME port with the next strategy, so the open window carries on. Every 30 days the strategy list and yt-dlp refresh in the background.
+Not confirmed on a Windows machine; the real networks were not reachable from the sandbox.
+
+## Patch 69 -- Windows downloads
+
+`yt-dlp.exe` is run as a child process with the phone app's option set (client profiles, retries, watchdog of 90 s without output, SOCKS5 proxy through the bypass chain, cookies from a browser or a cookies.txt),
+a single-worker queue with pause / resume / stop / per-row format, the journal of patch 68, and the library as the download folder (`Videos\Kinescope` by default). `Tools` seeds `yt-dlp.exe`, `qjs.exe`
+(the JavaScript runtime YouTube needs, passed with `--js-runtimes quickjs:<path>`), ffmpeg and the engine into `%LOCALAPPDATA%\Kinescope\tools` and updates yt-dlp in place. Sandbox: the queue ran a fake `yt-dlp` end to end
+(accept, duplicate check, progress, move to the library, journal DONE). The real yt-dlp against YouTube was not run. Not confirmed on a Windows machine.
+
+## Patch 68 -- Windows foundation: a standalone `windows/` build that reuses the phone app's core
+
+First of five patches that add a Windows 10 / 11 app (see `WINDOWS.md`). This one lays the base and changes nothing in the phone app.
+`windows/` is its own Gradle build (`./gradlew -p windows ...`), so `./gradlew assembleDebug` at the root never sees it. At build time Gradle copies an allow-list of the phone app's
+files (41 pure or shim-compilable sources: the router, ledger, strategy search, ranking, parsers, probes, queue model) and 55 of its unit tests, unchanged, plus its EN/RU `strings.xml`
+and the bundled strategy list. A small Android shim (`Context`, `SharedPreferences`, `AtomicFile`, `Log`, `Resources`, `AssetManager`, `Uri`, `Build`) lets those files compile on a plain JVM;
+desktop versions of the platform-bound types (`DpiEngine`, `NetworkState`, `NetClassWatcher`, `BypassVpnController`, `DownloadJobStore`, `QualityPresets`, `R`) live in the same package.
+`DpiEngine` runs `ciadpi.exe` (ByeDPI for Windows, no administrator rights, no driver) as a child process with the same two gates as the phone; `native/build-ciadpi.sh` builds it from the vendored sources
+plus upstream's Windows-only `win_service.c/.h` (same commit). Tests that were run in the sandbox against the real engine binary (a Linux build of the same sources): 360 shared tests and 16 Windows tests green; the
+engine carried a SOCKS5 round trip. The Gradle build itself (Compose Desktop 1.9.3 + Kotlin 2.2.20) could not be run in the sandbox. Not confirmed on the machine that builds.
+
 
 ## Patch 67 -- lint still reported CoarseFineLocation after patch 66
 

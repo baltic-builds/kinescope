@@ -26,3 +26,4 @@ keystore.properties
 *.orig
 *.rej
 *.bak
+/windows/build

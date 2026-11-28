@@ -66,6 +66,12 @@ then the signed build; reports uploaded on failure). It counts as green only aft
 **Open outside the code:** the Play Protect "App blocked" dialog on install (`RELEASE.md`), and `youtubedl-android`
 not yet being 16 KB page-size compatible (upstream).
 
+## Windows app (patches 68-72)
+
+A Windows 10 / 11 version lives in `windows/` as a standalone Gradle build; read `WINDOWS.md` first. It reuses the phone app's core by copying an allow-list of files at build time
+(`windows/shared-sources.txt`, `windows/shared-tests.txt`) and compiling them against a small Android shim; platform-bound types (`DpiEngine`, `NetworkState`, ...) have desktop versions in the same package.
+Never break the shared files' portability (the Windows `compileKotlin` fails if you do). State: implemented, not confirmed on a Windows machine (gates in `WINDOWS.md`).
+
 ## Architecture in one page
 
 - **Journal first.** `DownloadJobStore` (an `AtomicFile` JSON journal) is the source of truth across process

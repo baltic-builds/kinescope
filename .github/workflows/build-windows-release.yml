@@ -1,0 +1,280 @@
+name: Build and Publish Windows Release
+
+# Manual-only release pipeline for the Windows app (Windows 10 / 11, x64). It mirrors the Android release workflow:
+# inputs are checked first, tests run before anything expensive, the result is kept as a workflow artifact and published to
+# GitHub Releases. The Windows build is a separate Gradle build in windows/ (see WINDOWS.md); the tag is windows-v<version>
+# so it never collides with the Android tags (v<version>).
+#
+# What it builds:
+#   - ciadpi.exe  : the ByeDPI engine, compiled from the vendored sources (MSYS2 mingw64 gcc, native/build-ciadpi.sh), with
+#                   version information and an asInvoker manifest
+#   - the tools   : yt-dlp.exe, qjs.exe (JavaScript runtime for YouTube) and ffmpeg, downloaded and verified (SHA-256 where
+#                   the publisher gives one)
+#   - Kinescope-<version>-portable.zip : the app as a folder, no installer (the main artifact; install it with
+#                   windows/scripts/install-windows.ps1, which also removes the "downloaded from the internet" mark)
+#   - SHA256SUMS.txt, install-windows.ps1 : published next to it
+#   - Kinescope-<version>.msi : per-user installer, ONLY when build_msi is ticked (needs WiX on the runner)
+#
+# Signing (optional): if the repository secrets WINDOWS_SIGN_PFX_BASE64 and WINDOWS_SIGN_PFX_PASSWORD exist, ciadpi.exe and
+# Kinescope.exe (and the MSI) are signed with that certificate and time-stamped. Make your own with
+# windows/scripts/make-signing-cert.ps1. A self-signed certificate is trusted only on the PCs where you imported it; it does not
+# create SmartScreen reputation for anyone else (see WINDOWS.md).
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Version name, for example 1.0.0'
+        required: true
+        type: string
+      release_notes:
+        description: 'Optional release notes. Leave empty to auto-generate.'
+        required: false
+        type: string
+      build_msi:
+        description: 'Also build the MSI installer (needs WiX on the runner)'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kinescope-windows-release
+  cancel-in-progress: false
+
+jobs:
+  build-windows:
+    name: Build, verify and publish Windows release
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Validate release inputs
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "version_name must look like 1.0.0 or 1.0.0-beta.1" >&2
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up MSYS2 (mingw64 gcc for the engine)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: mingw-w64-x86_64-gcc
+
+      - name: Build the bypass engine (ciadpi.exe)
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          CC=gcc ./windows/native/build-ciadpi.sh "$PWD/windows/build/bundled-tools/common"
+
+      - name: Fetch yt-dlp, the JavaScript runtime and ffmpeg
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tools="$PWD/windows/build/bundled-tools/common"
+          tmp="$RUNNER_TEMP/tools-download"
+          mkdir -p "$tools" "$tmp"
+
+          # yt-dlp.exe: verified against the SHA2-256SUMS file published with the same release.
+          base="https://github.com/yt-dlp/yt-dlp/releases/latest/download"
+          curl -fsSL -o "$tmp/yt-dlp.exe" "$base/yt-dlp.exe"
+          curl -fsSL -o "$tmp/SHA2-256SUMS" "$base/SHA2-256SUMS"
+          expected="$(grep -E '[ *]yt-dlp\.exe$' "$tmp/SHA2-256SUMS" | awk '{print $1}' | head -n1)"
+          actual="$(sha256sum "$tmp/yt-dlp.exe" | awk '{print $1}')"
+          if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
+            echo "yt-dlp.exe checksum mismatch (expected '$expected', got '$actual')" >&2
+            exit 1
+          fi
+          cp "$tmp/yt-dlp.exe" "$tools/yt-dlp.exe"
+
+          # qjs.exe (quickjs-ng): the JavaScript runtime yt-dlp needs for YouTube. Pinned to a release; the digest is
+          # taken from the GitHub release metadata and compared with the downloaded file.
+          qjs_tag="v0.18.0"
+          curl -fsSL -o "$tmp/qjs.exe" "https://github.com/quickjs-ng/quickjs/releases/download/$qjs_tag/qjs-windows-x86_64.exe"
+          qjs_digest="$(gh api "repos/quickjs-ng/quickjs/releases/tags/$qjs_tag" --jq '.assets[] | select(.name=="qjs-windows-x86_64.exe") | .digest' || true)"
+          qjs_actual="sha256:$(sha256sum "$tmp/qjs.exe" | awk '{print $1}')"
+          if [ -n "$qjs_digest" ] && [ "$qjs_digest" != "null" ] && [ "$qjs_digest" != "$qjs_actual" ]; then
+            echo "qjs.exe digest mismatch ($qjs_digest vs $qjs_actual)" >&2
+            exit 1
+          fi
+          cp "$tmp/qjs.exe" "$tools/qjs.exe"
+
+          # ffmpeg + ffprobe: yt-dlp's own FFmpeg builds (GPL, shared libraries: smaller than the static build).
+          curl -fsSL -o "$tmp/ffmpeg.zip" "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl-shared.zip"
+          unzip -q "$tmp/ffmpeg.zip" -d "$tmp/ffmpeg"
+          bin="$(find "$tmp/ffmpeg" -type d -name bin | head -n1)"
+          cp "$bin/ffmpeg.exe" "$bin/ffprobe.exe" "$tools/"
+          cp "$bin"/*.dll "$tools/"
+
+          ls -l "$tools"
+          for f in ciadpi.exe yt-dlp.exe qjs.exe ffmpeg.exe ffprobe.exe; do
+            test -s "$tools/$f" || { echo "missing $f" >&2; exit 1; }
+          done
+
+      - name: Smoke-test the downloaded tools
+        run: |
+          set -euo pipefail
+          tools="$PWD/windows/build/bundled-tools/common"
+          "$tools/yt-dlp.exe" --version
+          "$tools/qjs.exe" --help | head -n 2 || true
+          "$tools/ffmpeg.exe" -version | head -n 1
+          timeout 5 "$tools/ciadpi.exe" --help >/dev/null 2>&1 || true
+
+      - name: Sign ciadpi.exe (only when a signing certificate is configured)
+        id: sign_engine
+        env:
+          SIGN_PFX_BASE64: ${{ secrets.WINDOWS_SIGN_PFX_BASE64 }}
+          SIGN_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGN_PFX_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SIGN_PFX_BASE64:-}" ] || [ -z "${SIGN_PFX_PASSWORD:-}" ]; then
+            echo "No signing certificate configured: building unsigned."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          export MSYS_NO_PATHCONV=1
+          signtool="$(find "/c/Program Files (x86)/Windows Kits/10/bin" -name signtool.exe -path '*x64*' | sort -V | tail -n1)"
+          test -n "$signtool" || { echo "signtool.exe not found on the runner" >&2; exit 1; }
+          pfx="$RUNNER_TEMP/signing.pfx"
+          printf '%s' "$SIGN_PFX_BASE64" | base64 -d > "$pfx"
+          echo "signtool=$signtool" >> "$GITHUB_OUTPUT"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+          "$signtool" sign /f "$pfx" /p "$SIGN_PFX_PASSWORD" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 \
+            "windows/build/bundled-tools/common/ciadpi.exe"
+          "$signtool" verify /pa /v "windows/build/bundled-tools/common/ciadpi.exe" || echo "(chain not trusted on the runner: expected for a self-signed certificate)"
+
+      - name: Run unit tests (shared core + Windows code, real engine)
+        env:
+          CIADPI_EXE: ${{ github.workspace }}/windows/build/bundled-tools/common/ciadpi.exe
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew -p windows --no-daemon test
+
+      - name: Build the portable folder (and the MSI when asked)
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          BUILD_MSI: ${{ inputs.build_msi }}
+        run: |
+          set -euo pipefail
+          tasks="createDistributable"
+          if [ "$BUILD_MSI" = "true" ]; then tasks="$tasks packageMsi"; fi
+          ./gradlew -p windows --no-daemon -PappVersionName="$VERSION_NAME" $tasks
+
+      - name: Package and verify the artifacts
+        id: package
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          BUILD_MSI: ${{ inputs.build_msi }}
+          SIGNED: ${{ steps.sign_engine.outputs.signed }}
+          SIGNTOOL: ${{ steps.sign_engine.outputs.signtool }}
+          SIGN_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGN_PFX_PASSWORD }}
+        run: |
+          set -euo pipefail
+          out="$PWD/windows/build/release"
+          rm -rf "$out"; mkdir -p "$out"
+
+          app="$(find windows/build/compose/binaries -type d -path '*/app/Kinescope' | head -n1)"
+          test -f "$app/Kinescope.exe" || { echo "portable app folder has no Kinescope.exe" >&2; exit 1; }
+          # The bundled tools must have been carried into the app folder.
+          for f in yt-dlp.exe ciadpi.exe qjs.exe ffmpeg.exe; do
+            find "$app" -name "$f" | grep -q . || { echo "$f is not inside the package" >&2; exit 1; }
+          done
+
+          export MSYS_NO_PATHCONV=1
+          pfx="$RUNNER_TEMP/signing.pfx"
+          sign() {
+            if [ "${SIGNED:-false}" = "true" ]; then
+              "$SIGNTOOL" sign /f "$pfx" /p "$SIGN_PFX_PASSWORD" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "$1"
+            fi
+          }
+          sign "$app/Kinescope.exe"
+
+          (cd "$(dirname "$app")" && 7z a -tzip -mx=5 "$out/Kinescope-${VERSION_NAME}-portable.zip" "$(basename "$app")" >/dev/null)
+
+          if [ "$BUILD_MSI" = "true" ]; then
+            msi="$(find windows/build/compose/binaries -name '*.msi' | head -n1)"
+            test -n "$msi" || { echo "no MSI was produced" >&2; exit 1; }
+            cp "$msi" "$out/Kinescope-${VERSION_NAME}.msi"
+            sign "$out/Kinescope-${VERSION_NAME}.msi"
+          fi
+
+          cp windows/scripts/install-windows.ps1 "$out/install-windows.ps1"
+          (cd "$out" && sha256sum Kinescope-* > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+          {
+            echo "### Windows build"
+            echo "- Version: \`${VERSION_NAME}\`"
+            echo "- Portable: \`Kinescope-${VERSION_NAME}-portable.zip\` ($(du -h "$out/Kinescope-${VERSION_NAME}-portable.zip" | cut -f1))"
+            if [ "$BUILD_MSI" = "true" ]; then echo "- Installer: \`Kinescope-${VERSION_NAME}.msi\`"; fi
+            if [ "${SIGNED:-false}" = "true" ]; then
+              echo "- Signed with the repository's certificate (trusted only where you imported it)."
+            else
+              echo "- Not signed. Install with \`install-windows.ps1\` to avoid the SmartScreen prompt."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "dir=$out"
+            echo "tag=windows-v${VERSION_NAME}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Upload workflow artifact backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: kinescope-windows-v${{ inputs.version_name }}
+          path: ${{ steps.package.outputs.dir }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.package.outputs.tag }}
+          OUT_DIR: ${{ steps.package.outputs.dir }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists. Use a new version_name." >&2
+            exit 1
+          fi
+          args=(release create "$TAG" --target "$GITHUB_SHA" --title "Kinescope for Windows $TAG")
+          for f in "$OUT_DIR"/*; do args+=("$f"); done
+          if [ -n "$RELEASE_NOTES" ]; then
+            notes_file="$RUNNER_TEMP/release-notes.md"
+            printf '%s\n' "$RELEASE_NOTES" > "$notes_file"
+            args+=(--notes-file "$notes_file")
+          else
+            args+=(--generate-notes)
+          fi
+          gh "${args[@]}"
+
+      - name: Upload build reports (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-build-reports
+          path: |
+            windows/build/reports/
+            windows/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 7

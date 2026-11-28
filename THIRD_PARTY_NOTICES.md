@@ -13,6 +13,19 @@ Kinescope is a personal sideloaded Android application. This file is an inventor
 | AndroidX / Jetpack Compose / Material3 | Gradle-resolved from the versions in `app/build.gradle.kts` and Compose BOM | Android UI/runtime support | Apache-2.0; https://source.android.com/docs/setup/about/licenses and individual AndroidX artifacts |
 | Kotlin / kotlinx.coroutines | Kotlin `2.1.0`, coroutines `1.9.0` | Language/runtime concurrency | Apache-2.0; https://github.com/JetBrains/kotlin and https://github.com/Kotlin/kotlinx.coroutines |
 
+## Windows build (patches 68-72)
+
+| Component | Version | Role | License / source |
+|---|---|---|---|
+| `yt-dlp.exe` | latest release at build time (SHA-256 checked) | Extraction and download | Unlicense; https://github.com/yt-dlp/yt-dlp |
+| `qjs.exe` (quickjs-ng) | `v0.18.0` | JavaScript runtime for yt-dlp's YouTube challenges | MIT; https://github.com/quickjs-ng/quickjs |
+| ffmpeg + ffprobe (shared GPL build) | latest at build time | Merging, remuxing, audio extraction | GPL-3.0 (the FFmpeg-Builds GPL variant); https://github.com/yt-dlp/FFmpeg-Builds |
+| `ciadpi.exe` (ByeDPI, vendored sources + `win_service.c/.h`) | commit `ba532298` | Local SOCKS5 DPI-bypass engine | MIT; https://github.com/hufrea/byedpi |
+| Compose Multiplatform | `1.9.3` | Desktop UI | Apache-2.0; https://github.com/JetBrains/compose-multiplatform |
+| `android-json` | `0.0.20131108.vaadin1` | Android's `org.json`, so shared stores behave as on the phone | Apache-2.0 |
+
+The Windows programs are downloaded by the release workflow and carried inside the installer; they are not committed to the repository.
+
 ## Fonts
 
 Kinescope does not bundle Anthropic fonts. `Theme.kt` requests Inter and Lora through Android's Google Fonts provider; if the provider cannot supply them, Android falls back to a system font. Inter and Lora are distributed under the SIL Open Font License by their respective upstream projects.

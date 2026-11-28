@@ -107,6 +107,11 @@ The same APK adapts to the screen it runs on: phones (bottom navigation, one col
 Settings -> Interface can override the automatic choice. Patches 40-42 (the file split, the tablet and TV
 layouts and their audit) are not yet confirmed on a device; see `ROADMAP.md`.
 
+## Windows version
+
+`windows/` holds a Windows 10 / 11 app with the same features (download, queue, library, DPI bypass and router, "Watch YouTube"): a standalone Compose Desktop build that shares the phone app's core. See `WINDOWS.md`.
+Build and release: `./gradlew -p windows test`, and the manual workflow `build-windows-release.yml` (MSI + portable ZIP, tag `windows-v<version>`).
+
 ## Documentation map
 
 - **`CLAUDE.md`** — non-negotiable project/product constraints and the user decision log.
