@@ -109,6 +109,19 @@ place to swap in their action. Note that `yt-dlp.exe` and ffmpeg are not signed 
 downloads the ZIP in a browser and double-clicks without the script. On Windows 11, **Smart App Control** in enforcement mode can block unknown unsigned apps outright; it cannot be turned back on once turned off
 (Windows Security -> App and browser control). If your work PC has it on, test the app there before a trip, and keep a plan B.
 
+## Patches of this program
+
+| Patch | Content |
+|---|---|
+| 68 | Standalone `windows/` build, Android shim, shared core (allow-lists), engine host (`DpiEngine`), job journal, strings, tests |
+| 69 | Tools manager, yt-dlp runner, queue worker, library, settings |
+| 70 | Strategy check, YouTube route with self-healing, browser launcher, 30-day upkeep |
+| 71 | Compose screens, tray, start with Windows, single instance |
+| 72 | Release workflow, third-party notices |
+| 73 | Portable-first release, install script, optional signing, engine metadata, Defender helper |
+| 74 | CI fix: `sha256sum` backslash prefix on the Windows runner, pipe-free smoke test, path handling |
+| 75 | Documentation of the whole program |
+
 ## Verification gates (open)
 
 Nothing on this list is confirmed until it has been run on a real Windows 10 and a Windows 11 machine:

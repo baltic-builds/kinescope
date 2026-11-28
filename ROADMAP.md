@@ -6,6 +6,7 @@ session needs is in `HANDOFF.md`.
 
 ## Where things stand
 
+- **Windows app (patches 68-74): the open gates are in `WINDOWS.md` and the debt items below (Windows patches 68-74).** The next input needed is the log of the first green or next failing run of the Windows release workflow and of `./gradlew -p windows test`; the phone app is unchanged since patch 67.
 - **Confirmed on the user's device:** the build succeeds; downloads work; the DPI bypass strategy search and its
   ranking work; the compact log and Copy report work; Instagram Reels download and play (reported working after
   patch 38, 2026-10-04). Earlier install, share/paste, queue, offline playback and background persistence are also

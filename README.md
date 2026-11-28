@@ -109,8 +109,12 @@ layouts and their audit) are not yet confirmed on a device; see `ROADMAP.md`.
 
 ## Windows version
 
-`windows/` holds a Windows 10 / 11 app with the same features (download, queue, library, DPI bypass and router, "Watch YouTube"): a standalone Compose Desktop build that shares the phone app's core. See `WINDOWS.md`.
-Build and release: `./gradlew -p windows test`, and the manual workflow `build-windows-release.yml` (MSI + portable ZIP, tag `windows-v<version>`).
+`windows/` holds a Windows 10 / 11 (x64) app with the same features (download, queue, library, DPI bypass and strategy router, "Watch YouTube"): a standalone Compose Desktop build, separate from the Android build, that reuses the phone app's core through a small Android shim.
+It runs without administrator rights: the bypass engine is `ciadpi.exe` (ByeDPI for Windows) on a local port, "Watch YouTube" opens a browser window that uses it as its proxy, and downloads run `yt-dlp.exe` with ffmpeg and a JavaScript runtime. See `WINDOWS.md` (layout, feature table, signing and SmartScreen, verification gates).
+
+- Tests: `./gradlew -p windows test` (the phone app's applicable tests plus the Windows ones).
+- Release: the manual workflow `build-windows-release.yml` (tag `windows-v<version>`) publishes a portable ZIP, `SHA256SUMS.txt` and `install-windows.ps1`; the MSI is optional. Install with `windows/scripts/install-windows.ps1`, which also removes the "downloaded from the internet" mark.
+- Status: written and tested in a sandbox, not yet confirmed on a Windows machine. The build is not signed by a certificate Windows trusts (none is free for a private repository); `WINDOWS.md` explains the options.
 
 ## Documentation map
 
@@ -122,6 +126,7 @@ Build and release: `./gradlew -p windows test`, and the manual workflow `build-w
 - **`CJM.md`** — customer journey behind reliability priorities.
 - **`design.md`** — current visual tokens, typography, navigation and icon rules.
 - **`STRATEGY_ROUTER.md`** — how strategies are rated per connection (Wi-Fi / mobile data), chosen and replaced; read before changing anything in `DpiStrategyStore.kt`, `StrategyRouter.kt` or the tunnel's switching.
+- **`WINDOWS.md`** — the Windows app: layout, how the phone core is shared, feature table, build, signing / SmartScreen / antivirus, verification gates.
 - **`RELEASE.md`** — release signing and CI publishing.
 - **`THIRD_PARTY_NOTICES.md`** — dependency/licensing inventory for release review.
 

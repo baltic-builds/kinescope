@@ -4,7 +4,7 @@ The current state of Kinescope for anyone (human or AI agent) resuming work. It 
 appended to: per-patch history lives in `CHANGELOG.md`, open work in `ROADMAP.md`, process rules in `AGENTS.md`,
 product constraints in `CLAUDE.md`. Where this file and the code disagree, the code wins; fix this file.
 
-State as of patch 67 (2026-11-19). Patches 53-57 and the October 2026 v.3 fixes are described below and in `CHANGELOG.md`.
+State as of patch 74 (2026-11-28). The phone app is unchanged since patch 67; patches 68-74 added a Windows 10 / 11 app in `windows/` (section "Windows app" below, `WINDOWS.md`). Patches 53-57 and the October 2026 v.3 fixes are described below and in `CHANGELOG.md`.
 
 ## What Kinescope is
 
@@ -66,11 +66,54 @@ then the signed build; reports uploaded on failure). It counts as green only aft
 **Open outside the code:** the Play Protect "App blocked" dialog on install (`RELEASE.md`), and `youtubedl-android`
 not yet being 16 KB page-size compatible (upstream).
 
-## Windows app (patches 68-72)
+## Windows app (patches 68-74)
 
-A Windows 10 / 11 version lives in `windows/` as a standalone Gradle build; read `WINDOWS.md` first. It reuses the phone app's core by copying an allow-list of files at build time
-(`windows/shared-sources.txt`, `windows/shared-tests.txt`) and compiling them against a small Android shim; platform-bound types (`DpiEngine`, `NetworkState`, ...) have desktop versions in the same package.
-Never break the shared files' portability (the Windows `compileKotlin` fails if you do). State: implemented, not confirmed on a Windows machine (gates in `WINDOWS.md`).
+**State: written and unit-tested in a sandbox, NOT confirmed on a Windows machine, and the Gradle build and the Compose screens have never been compiled by Gradle.** `WINDOWS.md` is the one document of this program (layout, feature table, build, signing,
+gates); this section is the summary a new session needs.
+
+**What it is.** A Windows 10 / 11 (x64) version of Kinescope in `windows/`: Kotlin + Compose Multiplatform Desktop (Material 3), same features where Windows allows. A **standalone Gradle build** (own `windows/settings.gradle.kts`, run as
+`./gradlew -p windows <task>` with the root wrapper), so `./gradlew assembleDebug` at the root never sees it. Versions chosen without a build to prove them: Compose Multiplatform `1.9.3`, Kotlin `2.2.20`, `jvmToolchain(21)`,
+`com.vaadin.external.google:android-json:0.0.20131108.vaadin1` (Android's own `org.json`; coordinate confirmed on Maven Central). If the first Gradle run fails on a plugin or version, fix `windows/build.gradle.kts` first.
+
+**How the phone app's core is reused (do not break this).**
+- Gradle `Sync` tasks copy, verbatim, the files named in `windows/shared-sources.txt` (41 sources from `app/src/main/java/com/kinescope/app`: router, ledger, strategy search, ranking, parsers, probes, queue model, `AppLog`, the strategy and result stores,
+  `DpiBypass`) and `windows/shared-tests.txt` (55 of the phone app's unit tests, run from `app/`), plus the phone's `strings.xml` (EN + RU) and the bundled strategy list.
+- A small **Android shim** in `windows/src/main/kotlin/android/` (`Context`, `SharedPreferences`, `res/Resources`, `res/AssetManager`, `util/AtomicFile`, `util/Log`, `net/Uri`, `os/Build`, `annotation/SuppressLint`) lets those files compile on a JVM. It is deliberately NOT a general
+  Context; `DesktopContext` implements it on `%LOCALAPPDATA%\Kinescope`, `FileSharedPreferences` stores one JSON file per preference file.
+- **Desktop versions of platform-bound types live in the same package and with the same names** (`com.kinescope.app`): `DpiEngine`, `NetworkState`, `NetClassWatcher`, `BypassVpnController`, `DownloadJobStore`, `QualityPresets`, `R`. Texts come from `StringTable`
+  (reads the Android `strings.xml` files plus desktop-only `desktop-res/`), called as `Str("name", args)`; a unit test checks that every name the desktop code asks for exists.
+- If a change in `app/` makes a listed file need an Android-only API, the Windows `compileKotlin` fails with an unresolved reference: keep the file portable or take it off the list and give the desktop its own version.
+
+**Runtime design.**
+- **Engine:** `ciadpi.exe` (ByeDPI for Windows: the vendored sources + upstream's `win_service.c/.h`, same commit, built by `windows/native/build-ciadpi.sh` with mingw, with version info and an `asInvoker` manifest) is a child process on a free `127.0.0.1` port; `DpiEngine`
+  keeps the phone's two gates (one regular engine, one tunnel engine). No administrator rights, no driver.
+- **Downloads:** `DownloadManager` (one worker, journal first, INTERRUPTED recovery, pause / resume / stop / per-row format) runs `yt-dlp.exe` through `YtDlpRunner` (same option set and client profiles as the phone, 90 s watchdog, `--proxy socks5h://127.0.0.1:<port>` through the
+  first healthy strategy of the chain, direct as the last resort). YouTube needs a JavaScript runtime: `qjs.exe` (quickjs-ng) via `--js-runtimes quickjs:<path>`. Finished files move to the download folder (default `Videos\Kinescope`); the library is that folder.
+- **Bypass for the browser ("Watch YouTube"):** `BypassManager` keeps one long-lived engine on a FIXED port and `BrowserLauncher` opens Edge / Chrome / Firefox in its own profile with that port as its SOCKS5 proxy (command line for Chromium, `user.js` for Firefox); nothing else on the PC
+  is touched. A probe every 20 s; two failures in a row = weak evidence against the strategy in the shared memory and the engine restarts on the SAME port with the next strategy. Quick check = stop at three good strategies, full check = all; both through the shared `DpiBypass.search`.
+  The strategy list and yt-dlp refresh every 30 days.
+- **Tools:** `%LOCALAPPDATA%\Kinescope\tools` holds `yt-dlp.exe`, `qjs.exe`, `ffmpeg.exe`, `ffprobe.exe` (+ DLLs), `ciadpi.exe`; `Tools.seed` copies them from the installation's resources (`compose.application.resources.dir`), yt-dlp only when missing; `yt-dlp --update-to nightly` updates in place.
+- **Shell:** Compose screens (Home with heartbeat, Queue, Library, Settings, Logs), navigation rail or bottom bar by window width, tray icon + toasts, close-to-tray, single instance (lock file), "start with Windows" (HKCU Run), sign-in through `--cookies-from-browser` or a cookies.txt (no WebView).
+- **Adapted or missing on purpose:** one network class (a plain JVM cannot see a metered connection); no per-app traffic counters, so the route is judged by probes and the strategy memory only; no battery prompt, no TV layout.
+
+**Distribution and CI.** `.github/workflows/build-windows-release.yml` (manual, `windows-latest`, tag `windows-v<version>`): validate input, MSYS2 mingw build of `ciadpi.exe`, download and verify yt-dlp (SHA2-256SUMS), qjs and ffmpeg (yt-dlp's GPL shared build), smoke test, optional signing,
+Gradle tests with the real engine, `createDistributable`, portable ZIP + `SHA256SUMS.txt` + `install-windows.ps1`, GitHub Release. The MSI is opt-in (`build_msi`, needs WiX). **Portable first** because no free certificate that SmartScreen trusts exists for a private repository
+(SignPath Foundation needs a public open-source repo and approval); `windows/scripts/install-windows.ps1` removes the Mark of the Web, which is what SmartScreen keys on. Optional self-signed signing: secrets `WINDOWS_SIGN_PFX_BASE64` / `WINDOWS_SIGN_PFX_PASSWORD`,
+helpers `make-signing-cert.ps1`, `trust-signing-cert.ps1`; `defender-exclusion.ps1` is a last-resort helper for one folder. Windows 11 Smart App Control in enforcement mode can still block unknown apps outright. See `WINDOWS.md`, section "Signing, SmartScreen and antivirus".
+
+**What was actually verified (sandbox, not Windows).** The shared files compile on a plain JVM with the shim; 376 tests passed (360 of the phone app's, 16 Windows-specific); a Linux build of the same engine sources carried a SOCKS5 round trip through `DpiEngine`; the queue ran a fake `yt-dlp` end to end;
+`ciadpi.exe` cross-compiles with mingw and carries its metadata; the four PowerShell scripts parse with the real parser and `install-windows.ps1` ran on Linux PowerShell (checksum accepted and rejected); the workflow's bash steps were syntax-checked and its fetch and packaging steps run locally
+(real downloads of yt-dlp, qjs and ffmpeg). **Never run or compiled:** the Gradle build, the Compose screens (`desktop/ui/`, `Main.kt`: syntax-checked only), the MSYS2 step on the real runner, `ciadpi.exe` on Windows (wine crashed inside the sandbox), the real yt-dlp against YouTube.
+
+**CI history.** First real run (patch 73): the fetch step failed with "yt-dlp.exe checksum mismatch" where the two hashes differed by a leading backslash: on the Windows runner `RUNNER_TEMP` is `D:\a\_temp` and GNU `sha256sum` prefixes its line with a backslash when the file name contains one. Fixed in patch 74 (strip the prefix, `cygpath -u`);
+reproduced and verified in the sandbox first. Everything after that step is still unproven on a real runner: send the log of the next failing step.
+
+**Patches.** 68 foundation (build, shim, shared core, engine host, journal, strings, tests) - 69 downloads (tools, runner, queue, library, settings) - 70 bypass (check, route, browser launcher, upkeep) - 71 screens, tray, autostart - 72 release workflow and notices -
+73 portable-first distribution, install script, optional signing, engine metadata - 74 CI checksum fix - 75 documentation. Rules that bit during this program: a patch that replaces a file shipped by an earlier patch of the same series needs a version chain (hash of the expected old version plus the hashes of later versions) or the series stops being idempotent;
+a CI step can be reproduced locally by extracting its `run:` block and running it with a backslash-named `RUNNER_TEMP`.
+
+**Sandbox toolchain for this work (it is not Gradle):** kotlinc 2.2.20 (GitHub releases), JUnit 4.13.2 + hamcrest and Android's `org.json` (`libandroid-json-org-java`) via `apt-get download` + `dpkg -x`, `gcc-mingw-w64-x86-64`, PowerShell for Linux (GitHub releases tarball). Maven Central is not reachable.
+Run the shared tests from `app/` with `-Xfriend-paths` for the compiled main classes (the tests use `internal` members).
 
 ## Architecture in one page
 
@@ -411,9 +454,15 @@ parser/search/ranking/store, the network probe, the privacy redaction, the windo
 - **Compare with a working reference before guessing (patch 57).** The user's phone runs ByeByeDPI perfectly; reading its code and its pinned dependencies (the engine commit, the list, the tunnel library) first showed what was already
   identical, so the patch changed only what differed. A "works on my phone" reference is evidence a guess is not: clone it (`git clone --no-recurse-submodules`, then `git ls-tree` shows the pinned commits), do not rely on a zip alone (submodule folders are empty in it).
 
+- **A Windows port reuses logic by shim, not by rewrite.** The phone app's router, ledger and stores run unchanged on a JVM behind a small Android shim and same-named desktop replacements of the few platform-bound types; the compiler is the guard (a shared file that needs
+  more Android fails to compile). Cheaper and safer than copying 18k lines of tuned logic, and it keeps both apps ranking strategies by one rulebook.
+- **No free trusted code-signing certificate exists for a private repo.** Do not promise "no SmartScreen warning": ship portable + an install script that removes the Mark of the Web, offer your own certificate as an option, and say what cannot be promised (antivirus heuristics, Smart App Control).
+- **Reproduce a CI failure before fixing it.** Extract the failing `run:` block and run it in the sandbox with the runner's quirks (backslash paths); the fix is then proven by the same command, not guessed.
+
 ## How to resume in a new conversation
 
 1. Export a fresh repomix XML of the repository and attach it; it is the source of truth.
 2. Read `CLAUDE.md`, this file, `ROADMAP.md`, `AGENTS.md`; `CHANGELOG.md` for the history of any area you touch.
 3. Check the user's latest device or Actions report before changing any `[ ]` in `ROADMAP.md`.
 4. If a device gate failed, start there; otherwise do not invent a new implementation phase.
+5. Windows app: read `WINDOWS.md` and the section "Windows app" above; the next step is the user's report of the first successful (or next failing) run of the Windows release workflow and of `./gradlew -p windows test`. Do not extend features before those two are green.

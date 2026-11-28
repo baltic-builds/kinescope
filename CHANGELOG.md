@@ -12,6 +12,13 @@ Patches are cumulative and applied in order (01, 02, 03, ...). See each
 patch's own `.py` script for the exact, idempotent, exact-match-guarded
 edits it makes.
 
+## Patch 75 -- Documentation of the Windows program (patches 68-74)
+
+Documentation only; no code. `HANDOFF.md` now carries the full Windows summary (what it is, how the phone core is shared and what must not be broken, the runtime design, distribution and CI, what was verified and what was never run, the CI history, the patch list, the sandbox toolchain, three learnings and a resume step),
+`README.md` describes the Windows version and links `WINDOWS.md`, `WINDOWS.md` gets the list of patches, `ROADMAP.md` points to the open gates. Decisions recorded with their reasons: a separate Gradle build rather than a module (a Windows problem cannot break `assembleDebug`); Compose Desktop rather than Tauri or Electron
+(the Kotlin core is reused, not rewritten); a local engine and a browser window with its own proxy rather than a system proxy, WinDivert or Wintun (no administrator rights, no driver); portable first rather than MSI or signing (no free trusted certificate for a private repository). Honest state: nothing of the Windows program is confirmed on a Windows machine,
+and the Gradle build and the Compose screens have not been compiled by Gradle.
+
 ## Patch 74 -- Windows release workflow: fix the first real CI failure
 
 The first run of the Windows release workflow stopped at "yt-dlp.exe checksum mismatch": the expected and the computed hash were identical except for a leading backslash. On the Windows runner `RUNNER_TEMP` is `D:\a\_temp`,
