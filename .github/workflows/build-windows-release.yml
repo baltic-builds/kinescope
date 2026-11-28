@@ -91,15 +91,18 @@ jobs:
         run: |
           set -euo pipefail
           tools="$PWD/windows/build/bundled-tools/common"
-          tmp="$RUNNER_TEMP/tools-download"
+          # RUNNER_TEMP is a Windows path (D:\a\_temp): use the POSIX form, and never trust the raw output of sha256sum on it.
+          # GNU sha256sum starts its line with a backslash when the FILE NAME contains one, which would corrupt the hash.
+          tmp="$(cygpath -u "$RUNNER_TEMP" 2>/dev/null || printf '%s' "$RUNNER_TEMP")/tools-download"
           mkdir -p "$tools" "$tmp"
+          sha() { sha256sum "$1" | awk '{print $1}' | tr -d '\\'; }
 
           # yt-dlp.exe: verified against the SHA2-256SUMS file published with the same release.
           base="https://github.com/yt-dlp/yt-dlp/releases/latest/download"
           curl -fsSL -o "$tmp/yt-dlp.exe" "$base/yt-dlp.exe"
           curl -fsSL -o "$tmp/SHA2-256SUMS" "$base/SHA2-256SUMS"
           expected="$(grep -E '[ *]yt-dlp\.exe$' "$tmp/SHA2-256SUMS" | awk '{print $1}' | head -n1)"
-          actual="$(sha256sum "$tmp/yt-dlp.exe" | awk '{print $1}')"
+          actual="$(sha "$tmp/yt-dlp.exe")"
           if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
             echo "yt-dlp.exe checksum mismatch (expected '$expected', got '$actual')" >&2
             exit 1
@@ -111,7 +114,7 @@ jobs:
           qjs_tag="v0.18.0"
           curl -fsSL -o "$tmp/qjs.exe" "https://github.com/quickjs-ng/quickjs/releases/download/$qjs_tag/qjs-windows-x86_64.exe"
           qjs_digest="$(gh api "repos/quickjs-ng/quickjs/releases/tags/$qjs_tag" --jq '.assets[] | select(.name=="qjs-windows-x86_64.exe") | .digest' || true)"
-          qjs_actual="sha256:$(sha256sum "$tmp/qjs.exe" | awk '{print $1}')"
+          qjs_actual="sha256:$(sha "$tmp/qjs.exe")"
           if [ -n "$qjs_digest" ] && [ "$qjs_digest" != "null" ] && [ "$qjs_digest" != "$qjs_actual" ]; then
             echo "qjs.exe digest mismatch ($qjs_digest vs $qjs_actual)" >&2
             exit 1
@@ -134,10 +137,18 @@ jobs:
         run: |
           set -euo pipefail
           tools="$PWD/windows/build/bundled-tools/common"
+          # No "| head": with pipefail a program that is still writing when head exits would fail the step.
+          out="$(mktemp)"
           "$tools/yt-dlp.exe" --version
-          "$tools/qjs.exe" --help | head -n 2 || true
-          "$tools/ffmpeg.exe" -version | head -n 1
-          timeout 5 "$tools/ciadpi.exe" --help >/dev/null 2>&1 || true
+          "$tools/ffmpeg.exe" -version > "$out" 2>&1 || { cat "$out"; exit 1; }
+          head -n 1 "$out"
+          "$tools/ffprobe.exe" -version > "$out" 2>&1 || { cat "$out"; exit 1; }
+          head -n 1 "$out"
+          "$tools/qjs.exe" --help > "$out" 2>&1 || true
+          head -n 2 "$out"
+          # The engine prints its help and exits; only "it starts at all" matters here.
+          "$tools/ciadpi.exe" --help > "$out" 2>&1 || true
+          head -n 2 "$out"
 
       - name: Sign ciadpi.exe (only when a signing certificate is configured)
         id: sign_engine
@@ -154,8 +165,10 @@ jobs:
           export MSYS_NO_PATHCONV=1
           signtool="$(find "/c/Program Files (x86)/Windows Kits/10/bin" -name signtool.exe -path '*x64*' | sort -V | tail -n1)"
           test -n "$signtool" || { echo "signtool.exe not found on the runner" >&2; exit 1; }
-          pfx="$RUNNER_TEMP/signing.pfx"
-          printf '%s' "$SIGN_PFX_BASE64" | base64 -d > "$pfx"
+          pfx_posix="$(cygpath -u "$RUNNER_TEMP")/signing.pfx"
+          printf '%s' "$SIGN_PFX_BASE64" | base64 -d > "$pfx_posix"
+          pfx="$(cygpath -w "$pfx_posix")"
+          echo "pfx=$pfx" >> "$GITHUB_OUTPUT"
           echo "signtool=$signtool" >> "$GITHUB_OUTPUT"
           echo "signed=true" >> "$GITHUB_OUTPUT"
           "$signtool" sign /f "$pfx" /p "$SIGN_PFX_PASSWORD" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 \
@@ -187,6 +200,7 @@ jobs:
           BUILD_MSI: ${{ inputs.build_msi }}
           SIGNED: ${{ steps.sign_engine.outputs.signed }}
           SIGNTOOL: ${{ steps.sign_engine.outputs.signtool }}
+          SIGN_PFX_PATH: ${{ steps.sign_engine.outputs.pfx }}
           SIGN_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGN_PFX_PASSWORD }}
         run: |
           set -euo pipefail
@@ -201,7 +215,7 @@ jobs:
           done
 
           export MSYS_NO_PATHCONV=1
-          pfx="$RUNNER_TEMP/signing.pfx"
+          pfx="${SIGN_PFX_PATH:-}"
           sign() {
             if [ "${SIGNED:-false}" = "true" ]; then
               "$SIGNTOOL" sign /f "$pfx" /p "$SIGN_PFX_PASSWORD" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "$1"

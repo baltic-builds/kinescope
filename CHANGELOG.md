@@ -12,6 +12,13 @@ Patches are cumulative and applied in order (01, 02, 03, ...). See each
 patch's own `.py` script for the exact, idempotent, exact-match-guarded
 edits it makes.
 
+## Patch 74 -- Windows release workflow: fix the first real CI failure
+
+The first run of the Windows release workflow stopped at "yt-dlp.exe checksum mismatch": the expected and the computed hash were identical except for a leading backslash. On the Windows runner `RUNNER_TEMP` is `D:\a\_temp`,
+and GNU `sha256sum` starts its output line with a backslash when the FILE NAME contains one, so the computed value was corrupted, not the download. Reproduced in the sandbox with a temp folder whose name contains backslashes (same error text),
+fixed (the hash helper strips the escape prefix; the temp folder is converted with `cygpath -u`), and the whole fetch step then ran green with real downloads (yt-dlp verified against SHA2-256SUMS, qjs, ffmpeg). The same patch removes two other traps of the
+same kind before they cost another run: the smoke test no longer pipes tools into `head` under `pipefail`, and the signing certificate is written with a POSIX path and handed to signtool as a Windows path. Not run on GitHub yet.
+
 ## Patch 73 -- Windows distribution: portable first, install script, optional signing, engine metadata
 
 The release workflow now makes the portable ZIP the main artifact (`SHA256SUMS.txt` and `install-windows.ps1` are published next to it); the MSI is opt-in (`build_msi`), which also removes the WiX dependency from the default path.
