@@ -121,6 +121,7 @@ downloads the ZIP in a browser and double-clicks without the script. On Windows 
 | 73 | Portable-first release, install script, optional signing, engine metadata, Defender helper |
 | 74 | CI fix: `sha256sum` backslash prefix on the Windows runner, pipe-free smoke test, path handling |
 | 75 | Documentation of the whole program |
+| 76 | CI fix: the portable ZIP was written to the wrong place (`7z` got a POSIX path), relative output dir, signtool paths, release step hardening |
 
 ## Verification gates (open)
 

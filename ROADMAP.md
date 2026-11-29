@@ -482,7 +482,7 @@ those are replaced by the patch 51 list above. The tunnel rows, the search strip
 
 ## Technical debt
 
-- **Windows release workflow after patch 74 is still unproven past the tool download.** The first run got as far as the checksum step; everything after it (smoke test, `ciadpi.exe` build, Gradle tests, packaging, release) has not run on a real runner yet. Send the log of the next failing step.
+- **Windows release workflow after patch 76 is unproven from the packaging step on.** The second run (46122618608) reached "Package and verify the artifacts" (reported; log not seen in full) and failed there because `7z` got a POSIX path under `MSYS_NO_PATHCONV=1`; patch 76 fixes that and the traps behind it (upload-artifact path, signtool paths, pipefail pipes, release notes path). Unproven: the real `7z` behaviour (inferred), `upload-artifact`, `gh release create`, the MSI path (`build_msi`), signing with a certificate. Send the log of the next failing (or the first green) run and of `./gradlew -p windows test`.
 - **Windows distribution (patch 73) is not confirmed.** Check on a Windows 11 PC: `install-windows.ps1` on a ZIP downloaded in a browser gives a first launch without the SmartScreen prompt; `ciadpi.exe` is not quarantined (if it is: submit it at
   https://www.microsoft.com/wdsi/filesubmission, then `defender-exclusion.ps1` as a last resort). Open decision: making the repository public and applying to the SignPath Foundation is the only free route to a certificate SmartScreen respects.
   Smart App Control (Windows 11, enforcement mode) can block unknown unsigned apps outright and cannot be turned back on once turned off; if the work PC has it, test there before a trip.

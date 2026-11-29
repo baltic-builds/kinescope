@@ -171,9 +171,10 @@ jobs:
           echo "pfx=$pfx" >> "$GITHUB_OUTPUT"
           echo "signtool=$signtool" >> "$GITHUB_OUTPUT"
           echo "signed=true" >> "$GITHUB_OUTPUT"
-          "$signtool" sign /f "$pfx" /p "$SIGN_PFX_PASSWORD" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 \
-            "windows/build/bundled-tools/common/ciadpi.exe"
-          "$signtool" verify /pa /v "windows/build/bundled-tools/common/ciadpi.exe" || echo "(chain not trusted on the runner: expected for a self-signed certificate)"
+          # signtool is a Windows program and MSYS_NO_PATHCONV is on: hand it a real Windows path, not a relative POSIX one.
+          engine="$(cygpath -w "$PWD/windows/build/bundled-tools/common/ciadpi.exe")"
+          "$signtool" sign /f "$pfx" /p "$SIGN_PFX_PASSWORD" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "$engine"
+          "$signtool" verify /pa /v "$engine" || echo "(chain not trusted on the runner: expected for a self-signed certificate)"
 
       - name: Run unit tests (shared core + Windows code, real engine)
         env:
@@ -204,36 +205,55 @@ jobs:
           SIGN_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGN_PFX_PASSWORD }}
         run: |
           set -euo pipefail
-          out="$PWD/windows/build/release"
+          rel="windows/build/release"   # workspace-relative: this is what later steps (upload-artifact, gh) get
+          out="$PWD/$rel"
           rm -rf "$out"; mkdir -p "$out"
 
-          app="$(find windows/build/compose/binaries -type d -path '*/app/Kinescope' | head -n1)"
+          app="$(find windows/build/compose/binaries -type d -path '*/app/Kinescope' -print -quit)"
           test -f "$app/Kinescope.exe" || { echo "portable app folder has no Kinescope.exe" >&2; exit 1; }
           # The bundled tools must have been carried into the app folder.
           for f in yt-dlp.exe ciadpi.exe qjs.exe ffmpeg.exe; do
-            find "$app" -name "$f" | grep -q . || { echo "$f is not inside the package" >&2; exit 1; }
+            [ -n "$(find "$app" -name "$f" -print -quit)" ] || { echo "$f is not inside the package" >&2; exit 1; }
           done
 
           export MSYS_NO_PATHCONV=1
           pfx="${SIGN_PFX_PATH:-}"
           sign() {
             if [ "${SIGNED:-false}" = "true" ]; then
-              "$SIGNTOOL" sign /f "$pfx" /p "$SIGN_PFX_PASSWORD" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "$1"
+              "$SIGNTOOL" sign /f "$pfx" /p "$SIGN_PFX_PASSWORD" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "$(cygpath -w "$1")"
             fi
           }
           sign "$app/Kinescope.exe"
 
-          (cd "$(dirname "$app")" && 7z a -tzip -mx=5 "$out/Kinescope-${VERSION_NAME}-portable.zip" "$(basename "$app")" >/dev/null)
+          zip_name="Kinescope-${VERSION_NAME}-portable.zip"
+          # 7z is a Windows program and MSYS_NO_PATHCONV=1 is on, so a POSIX path (/d/a/...) would reach it untouched and the
+          # archive would not land in $out (the cause of "sha256sum: Kinescope-*: No such file"). Hand it a Windows-style path
+          # (D:/a/...), then check the result here instead of three commands later.
+          zip_win="$(cygpath -m "$out")/$zip_name"
+          (cd "$(dirname "$app")" && 7z a -tzip -mx=5 -bso0 -bsp0 "$zip_win" "$(basename "$app")")
+          test -s "$out/$zip_name" || { echo "7z did not produce $out/$zip_name" >&2; ls -la "$out" >&2; exit 1; }
+          7z t -bso0 -bsp0 "$zip_win"
+          zip_list="$(mktemp)"
+          7z l "$zip_win" > "$zip_list"
+          grep -Eq 'Kinescope[\\/]Kinescope\.exe' "$zip_list" || { echo "the ZIP has no Kinescope/Kinescope.exe" >&2; exit 1; }
 
           if [ "$BUILD_MSI" = "true" ]; then
-            msi="$(find windows/build/compose/binaries -name '*.msi' | head -n1)"
+            msi="$(find windows/build/compose/binaries -name '*.msi' -print -quit)"
             test -n "$msi" || { echo "no MSI was produced" >&2; exit 1; }
             cp "$msi" "$out/Kinescope-${VERSION_NAME}.msi"
             sign "$out/Kinescope-${VERSION_NAME}.msi"
           fi
 
           cp windows/scripts/install-windows.ps1 "$out/install-windows.ps1"
-          (cd "$out" && sha256sum Kinescope-* > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          (
+            cd "$out"
+            files=(Kinescope-* install-windows.ps1)
+            for f in "${files[@]}"; do
+              [ -f "$f" ] || { echo "release file missing before hashing: $f" >&2; ls -la >&2; exit 1; }
+            done
+            sha256sum -- "${files[@]}" > SHA256SUMS.txt
+            cat SHA256SUMS.txt
+          )
 
           {
             echo "### Windows build"
@@ -247,7 +267,7 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
           {
-            echo "dir=$out"
+            echo "dir=$rel"
             echo "tag=windows-v${VERSION_NAME}"
           } >> "$GITHUB_OUTPUT"
 
@@ -271,12 +291,15 @@ jobs:
             echo "Release $TAG already exists. Use a new version_name." >&2
             exit 1
           fi
-          args=(release create "$TAG" --target "$GITHUB_SHA" --title "Kinescope for Windows $TAG")
-          for f in "$OUT_DIR"/*; do args+=("$f"); done
+          args=(release create "$TAG" --target "$GITHUB_SHA" --title "Kinescope for Windows ${TAG#windows-}")
+          shopt -s nullglob
+          files=("$OUT_DIR"/*)
+          [ "${#files[@]}" -gt 0 ] || { echo "no files to publish in $OUT_DIR" >&2; exit 1; }
+          args+=("${files[@]}")
           if [ -n "$RELEASE_NOTES" ]; then
-            notes_file="$RUNNER_TEMP/release-notes.md"
-            printf '%s\n' "$RELEASE_NOTES" > "$notes_file"
-            args+=(--notes-file "$notes_file")
+            notes_posix="$(cygpath -u "$RUNNER_TEMP")/release-notes.md"
+            printf '%s\n' "$RELEASE_NOTES" > "$notes_posix"
+            args+=(--notes-file "$(cygpath -m "$notes_posix")")
           else
             args+=(--generate-notes)
           fi

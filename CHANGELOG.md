@@ -12,6 +12,16 @@ Patches are cumulative and applied in order (01, 02, 03, ...). See each
 patch's own `.py` script for the exact, idempotent, exact-match-guarded
 edits it makes.
 
+## Patch 76 -- Windows release workflow: the ZIP never reached the release folder
+
+The second real run of the Windows release workflow (run 46122618608) got through the tool download, the engine build, the tests and `createDistributable` (reported: the failing step is the packaging one, the log was not seen in full) and
+stopped in "Package and verify the artifacts" with `sha256sum: 'Kinescope-*': No such file or directory`. Cause: the step sets `MSYS_NO_PATHCONV=1` (for signtool's `/f` and `/p`), which also turns off the POSIX-to-Windows argument conversion for `7z`, a Windows
+program; it received `/d/a/.../windows/build/release/Kinescope-<v>-portable.zip`, a path it cannot place in `$out`, and the step went on until `sha256sum` found no file. Fixed: `7z` gets a `cygpath -m` path and the ZIP is verified right away (exists, `7z t`,
+contains `Kinescope/Kinescope.exe`); `SHA256SUMS.txt` is built from an explicit list (now with `install-windows.ps1`) and fails with a clear message when a file is missing. Other traps of the same kind fixed before they cost a run: the `dir` output was a POSIX
+path that `actions/upload-artifact` (Node on Windows) cannot resolve, so it is workspace-relative now; signtool always gets Windows paths; `find | head` and `find | grep -q` under `pipefail` became `find -print -quit`; the release step converts the notes-file path,
+refuses an empty file list and no longer prints the title "Kinescope for Windows windows-v1.0.0". Sandbox: the extracted step was run before and after the patch against a fake app tree with a stand-in `7z` that, like the Windows program, does not understand a
+POSIX path (before: the same error text; after: green), the whole series was applied three times, every bash block was syntax-checked. NOT run on a GitHub runner: the real `7z.exe` behaviour is inferred from the error text, not seen. Not confirmed until the next run is green.
+
 ## Patch 75 -- Documentation of the Windows program (patches 68-74)
 
 Documentation only; no code. `HANDOFF.md` now carries the full Windows summary (what it is, how the phone core is shared and what must not be broken, the runtime design, distribution and CI, what was verified and what was never run, the CI history, the patch list, the sandbox toolchain, three learnings and a resume step),
