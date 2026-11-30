@@ -36,6 +36,7 @@ private val Hints = listOf(
     R.string.hint_auto,
     R.string.hint_no_route,
     R.string.hint_blocked,
+    R.string.hint_dns,
     R.string.hint_plus
 )
 

@@ -173,8 +173,9 @@ private fun StrategyResultsPanel() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    var report by remember { mutableStateOf(StrategyReport.build(context)) }
-    val reportLines = report.trimEnd().lines()
+    // Patch 78: the screen shows (and the first button copies) the short good/bad list; the full report has its own button.
+    var share by remember { mutableStateOf(StrategyReport.buildShare(context)) }
+    val reportLines = share.trimEnd().lines()
 
     Column(modifier = Modifier.fillMaxSize()) {
         FlowRow(
@@ -183,10 +184,15 @@ private fun StrategyResultsPanel() {
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             FocusRing {
-                Button(onClick = { copyStrategyReport(context, report) }) { Text(stringResource(R.string.copy_strategy_report)) }
+                Button(onClick = { copyStrategyReport(context, share, R.string.strategy_share_copied) }) { Text(stringResource(R.string.copy_strategy_share)) }
             }
             FocusRing {
-                OutlinedButton(onClick = { report = StrategyReport.build(context) }) { Text(stringResource(R.string.refresh)) }
+                OutlinedButton(onClick = { copyStrategyReport(context, StrategyReport.build(context), R.string.strategy_report_copied) }) {
+                    Text(stringResource(R.string.copy_strategy_report))
+                }
+            }
+            FocusRing {
+                OutlinedButton(onClick = { share = StrategyReport.buildShare(context) }) { Text(stringResource(R.string.refresh)) }
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
@@ -218,10 +224,10 @@ private fun StrategyResultsPanel() {
     }
 }
 
-private fun copyStrategyReport(context: Context, report: String) {
+private fun copyStrategyReport(context: Context, report: String, copiedRes: Int) {
     val manager = context.getSystemService(ClipboardManager::class.java) ?: return
     manager.setPrimaryClip(ClipData.newPlainText("Kinescope strategy results", report))
-    Toast.makeText(context, R.string.strategy_report_copied, Toast.LENGTH_SHORT).show()
+    Toast.makeText(context, copiedRes, Toast.LENGTH_SHORT).show()
 }
 
 /**

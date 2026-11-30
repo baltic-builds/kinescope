@@ -396,6 +396,7 @@ private fun KinescopeApp(
             AppSection.YOUTUBE_AUTH -> stringResource(R.string.youtube_login_title)
             AppSection.INSTAGRAM_AUTH -> stringResource(R.string.instagram_login_title)
         },
+        titleSuffix = if (section == AppSection.HOME) stringResource(R.string.title_by) else null,
         showBack = section != AppSection.HOME,
         showNavigation = section != AppSection.YOUTUBE_AUTH && section != AppSection.INSTAGRAM_AUTH,
         onBack = { goBack() },

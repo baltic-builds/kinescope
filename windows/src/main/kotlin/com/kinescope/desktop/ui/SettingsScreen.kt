@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kinescope.desktop.core.AppServices
 import com.kinescope.desktop.core.Autostart
+import com.kinescope.desktop.core.BrowserLauncher
 import com.kinescope.desktop.core.DesktopSettings
 import com.kinescope.desktop.core.Tools
 import com.kinescope.desktop.platform.Str
@@ -30,7 +31,7 @@ import java.io.File
 @Composable
 private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Switch(checked = checked, onCheckedChange = onChange)
+        KinescopeSwitch(checked = checked, onCheckedChange = onChange)
         Text(label, modifier = Modifier.weight(1f))
     }
 }
@@ -46,8 +47,10 @@ fun SettingsScreen(onOpenLogs: () -> Unit) {
     var dir by remember { mutableStateOf(DesktopSettings.downloadDir(ctx).path) }
     var browser by remember { mutableStateOf(DesktopSettings.watchBrowser(ctx)) }
     var cookiesBrowser by remember { mutableStateOf(DesktopSettings.cookiesBrowser(ctx)) }
-    var cookiesFile by remember { mutableStateOf(DesktopSettings.cookiesFile(ctx)) }
+    var openBrowser by remember { mutableStateOf(DesktopSettings.watchOpenBrowser(ctx)) }
+    val installedBrowsers = remember { BrowserLauncher.installed() }
     var language by remember { mutableStateOf(DesktopSettings.language(ctx)) }
+    var zoom by remember { mutableStateOf(DesktopSettings.zoomPercent(ctx)) }
     var versions by remember { mutableStateOf<String?>(null) }
     var updating by remember { mutableStateOf(false) }
 
@@ -64,10 +67,12 @@ fun SettingsScreen(onOpenLogs: () -> Unit) {
 
         Section(Str("settings_watch")) {
             Text(Str("settings_watch_hint"), style = MaterialTheme.typography.bodySmall)
+            SwitchRow(Str("settings_watch_open"), openBrowser) { openBrowser = it; DesktopSettings.setWatchOpenBrowser(ctx, it) }
             ChoiceButton(
                 selected = browserLabel(browser),
-                options = listOf("default", "edge", "chrome", "firefox").map { browserLabel(it) to it },
-                onPick = { browser = it; DesktopSettings.setWatchBrowser(ctx, it) }
+                options = (listOf("default") + installedBrowsers.map { it.key }).map { browserLabel(it) to it },
+                onPick = { browser = it; DesktopSettings.setWatchBrowser(ctx, it) },
+                enabled = openBrowser
             )
         }
 
@@ -86,15 +91,7 @@ fun SettingsScreen(onOpenLogs: () -> Unit) {
                     .map { (if (it.first.isEmpty()) Str("settings_cookies_none") else browserLabel(it.first)) to it.second },
                 onPick = { cookiesBrowser = it; DesktopSettings.setCookiesBrowser(ctx, it) }
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = {
-                    pickFile(null)?.let { DesktopSettings.setCookiesFile(ctx, it.path); cookiesFile = it.path }
-                }) { Text(Str("settings_cookies_file")) }
-                if (cookiesFile.isNotEmpty()) {
-                    Text(File(cookiesFile).name, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                    OutlinedButton(onClick = { DesktopSettings.setCookiesFile(ctx, ""); cookiesFile = "" }) { Text(Str("settings_cookies_clear")) }
-                }
-            }
+            // Patch 80: the cookies.txt picker is hidden (not needed for public videos); a file chosen earlier is still used by the downloads.
         }
 
         Section(Str("settings_app")) {
@@ -105,6 +102,15 @@ fun SettingsScreen(onOpenLogs: () -> Unit) {
                     language = it
                     DesktopSettings.setLanguage(ctx, it)
                     UiState.languageVersion++
+                }
+            )
+            ChoiceButton(
+                selected = Str("settings_zoom", zoom),
+                options = (70..130 step 10).map { Str("settings_zoom", it) to it },
+                onPick = {
+                    zoom = it
+                    DesktopSettings.setZoomPercent(ctx, it)
+                    UiState.zoomPercent = it
                 }
             )
             SwitchRow(Str("settings_close_to_tray"), closeToTray) { closeToTray = it; DesktopSettings.setCloseToTray(ctx, it) }
@@ -130,10 +136,5 @@ fun SettingsScreen(onOpenLogs: () -> Unit) {
     }
 }
 
-private fun browserLabel(key: String): String = when (key) {
-    "edge" -> "Microsoft Edge"
-    "chrome" -> "Google Chrome"
-    "firefox" -> "Mozilla Firefox"
-    "brave" -> "Brave"
-    else -> Str("settings_browser_default")
-}
+private fun browserLabel(key: String): String =
+    BrowserLauncher.Kind.entries.firstOrNull { it.key == key }?.label ?: Str("settings_browser_default")

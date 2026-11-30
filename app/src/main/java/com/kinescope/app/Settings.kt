@@ -118,7 +118,7 @@ object Settings {
         prefs(context).edit().putString(if (kind == MediaKind.AUDIO) KEY_LIBRARY_AUDIO_APP else KEY_LIBRARY_VIDEO_APP, packageName).apply()
     }
 
-    /** Patch 64: the DNS server the YouTube tunnel hands the app (see [TunnelDns]); Cloudflare by default, as before. */
+    /** Patch 64: the DNS server the YouTube tunnel hands the app (see [TunnelDns]); Yandex by default since patch 77 (Cloudflare before); a choice made in Settings is kept. */
     internal fun getTunnelDns(context: Context): String =
         prefs(context).getString(KEY_TUNNEL_DNS, null)?.takeIf { TunnelDns.isValid(it) } ?: TunnelDns.DEFAULT
 

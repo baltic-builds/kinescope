@@ -24,7 +24,8 @@ param(
     [string]$Repo,
     [string]$Tag,
     [string]$Sha256,
-    [switch]$NoShortcut
+    [switch]$NoShortcut,
+    [switch]$DesktopShortcut
 )
 
 $ErrorActionPreference = 'Stop'
@@ -75,7 +76,17 @@ if (-not $NoShortcut) {
     $link.TargetPath = Join-Path $target 'Kinescope.exe'
     $link.WorkingDirectory = $target
     $link.Description = 'Kinescope'
+    # Patch 81: the icon of the program file (the television), set explicitly so the shortcut never shows a generic one.
+    $link.IconLocation = (Join-Path $target 'Kinescope.exe') + ',0'
     $link.Save()
+    if ($DesktopShortcut) {
+        $desktopLink = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Kinescope.lnk'))
+        $desktopLink.TargetPath = Join-Path $target 'Kinescope.exe'
+        $desktopLink.WorkingDirectory = $target
+        $desktopLink.Description = 'Kinescope'
+        $desktopLink.IconLocation = (Join-Path $target 'Kinescope.exe') + ',0'
+        $desktopLink.Save()
+    }
 }
 
 Write-Host "Installed to $target"

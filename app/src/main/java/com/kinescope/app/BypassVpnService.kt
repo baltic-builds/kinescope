@@ -117,7 +117,7 @@ class BypassVpnService : VpnService() {
     @Volatile private var tunInterface: ParcelFileDescriptor? = null
     @Volatile private var tunnelRunning = false
 
-    // Patch 57: what the last TUN was given as DNS (`1.1.1.1`, or `system` when the phone's own Private DNS name applies).
+    // Patch 57: what the last TUN was given as DNS (`77.88.8.8` by default, or `system` when the phone's own Private DNS name applies).
     @Volatile private var tunnelDnsTag = "?"
 
     // Patch 32: "Update" in the notification re-tests the strategies inside this service and then

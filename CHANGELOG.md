@@ -12,6 +12,66 @@ Patches are cumulative and applied in order (01, 02, 03, ...). See each
 patch's own `.py` script for the exact, idempotent, exact-match-guarded
 edits it makes.
 
+## Patch 82 -- Windows compile fixes found by the first Gradle run
+
+The first `./gradlew -p windows test` after patches 77-81 stopped at three compile errors, all in code written without a compiler: `Main.kt` lacked the `fillMaxWidth` import (used by the new navigation strip), and `DesktopLaunchUpdate.reason` was public while its return type `UpdateReason` is `internal` (made `internal`). Nothing else changed. Further errors may appear in later compiler phases; send the next log.
+
+## Patch 81 -- Windows: the phone's look (colours, two themes, shapes), real icons, zoom
+
+Tasks 2, 3, 4 and 5 of the Windows app.
+
+- **Icon.** The phone's television icon (`ic_launcher_foreground.xml`, shapes copied point by point on the launcher's pale background) is now `KinescopeIcon` (the window and the tray, drawn in code) and `windows/icons/kinescope.ico` (16 to 256 px, rendered from the same shapes), which jpackage puts into `Kinescope.exe` (`iconFile` in `windows/build.gradle.kts`; the MSI and its shortcuts too). `install-windows.ps1` sets the Start Menu shortcut's icon explicitly and has a new `-DesktopShortcut` switch.
+- **Theme.** `Theme.kt` carries the phone's light and dark colour schemes (orange accent, the tonal layers, the extended colours for the heartbeat), the 6/10/14/20/28dp shapes and the type weights; the system's dark/light setting chooses, as on the phone. `ThemeParityTest` fails when a colour differs from the phone's `Theme.kt`. Not copied: the Inter font (a downloadable Google font); the system UI font stands in.
+- **Look.** Cards are the phone's (28dp, `surfaceContainer`, hairline border), the switches are the phone's `KinescopeSwitch` (orange / neutral grey), the Watch YouTube button is a pill, the status headline is `headlineMedium`, the heartbeat uses the phone's green. Navigation is the phone's floating glass strip: a round-button rail with labels when the window is wide, a bottom strip when narrow, and the phone's "+" (queues the clipboard link, or opens Queue to paste one).
+- **Navigation icons.** The text glyphs are replaced by icons drawn in code (`NavGlyph`) in a fixed 24dp square, so they are all the same size (the glyphs came from different fonts and were not).
+- **Zoom.** Settings -> Application: Zoom 70% to 130% in steps of 10 (default 100%); `Main.kt` multiplies the density by it for the whole window. `ZoomTest`.
+
+Sandbox: `ThemeParityTest` ran green; the `.ico` was rendered with Pillow and looked at; the installer script passes the PowerShell parser. The Compose code (`Theme.kt`, `Common.kt`, `NavIcons.kt`, `KinescopeIcon.kt`, `Main.kt`, `HomeScreen.kt`, `SettingsScreen.kt`) was NOT compiled by Gradle.
+
+## Patch 80 -- Windows: all common browsers, no automatic browser window, Stop button, cookies.txt hidden
+
+Tasks 10, 11, 12 and 14 of the Windows app.
+
+- **Browsers.** `BrowserLauncher` knows the Chromium family (Edge, Chrome, Brave, Opera, Yandex Browser, Vivaldi; proxy and own profile on the command line, QUIC off) and the Firefox family (Firefox, Zen; own profile with a `user.js`, HTTP/3 off). "Automatic" now means the system's default browser (the `https` `ProgId` from the registry, mapped by the tested `kindForProgId`) when it is supported and installed, else the first installed one; before, it was Edge whenever Edge was there, which is why only Edge ever seemed to work. Executables are found in the usual folders and, failing that, through the browser's `App Paths` registry entry. Settings lists only the installed browsers. DuckDuckGo for Windows is not supported: it is a WebView2 app with no proxy switch the app can set from outside.
+- **No automatic window.** New setting "Open a browser window when I press Watch YouTube", OFF by default. With it off, "Watch YouTube" only brings the route up; Home then shows `127.0.0.1:<port>` (SOCKS5) with a Copy button and "Open a browser window" for one-off use. Another browser (or the person's own) uses the bypass only if its proxy is set to that address by hand: the scope rule (no system-wide proxy) is unchanged.
+- **Stop.** Home has a Stop button while the route is up or starting or a check runs: it ends the check and turns the route off (the phone's Stop).
+- **cookies.txt.** The "Choose cookies.txt" button is gone from Settings; a file chosen earlier is still used by the downloads, and the browser-cookies choice stays.
+- `ScreenStringsTest` checks that every `Str("...")` a screen uses exists and that the Windows texts exist in English and Russian.
+
+Sandbox: `BrowserLauncherTest` (7) and `ScreenStringsTest` ran with kotlinc + JUnit. The Compose screens were not compiled.
+
+## Patch 79 -- Windows: the phone's update policy and an automatic first-launch update
+
+Tasks: the strategy check runs by itself on the first launch of the Windows app, yt-dlp and the other updatable parts are refreshed, and Windows uses the same policies as the phone.
+
+- **Shared code.** The pure rule of WHEN the app updates itself (`NetworkKey`, `UpdateReason`, `LaunchUpdatePolicy`) moved unchanged from `LaunchUpdate.kt` to `LaunchUpdatePolicy.kt`, and the refresh (`RandomReport`, `RandomCheck`: every way in random order until three are confirmed at 85 or more, `SearchGoal.REFRESH`) moved unchanged from `DpiSearchService.kt` to `RandomCheck.kt`. Both are in `windows/shared-sources.txt` now; `LaunchUpdateTest` also runs on Windows.
+- **Windows.** `DesktopLaunchUpdate` applies the rule: the first launch, and a launch on a network that no update has finished on, run the update; a known network runs nothing; an unfinished attempt is not repeated for six hours. A network is the hash of the Wi-Fi name (`netsh wlan show interfaces`, parsed by the tested `parseSsid`) or, when there is none, of the subnet of the connection that reaches the internet. `BypassManager.launchUpdateIfDue` then refreshes the strategy list and yt-dlp (`yt-dlp --update-to nightly`) and runs `RandomCheck` (downloads step aside meanwhile), and marks the network done unless it was stopped or the engine could not reach the hosts. The Home Refresh button is the phone's refresh (`startRefresh`); Settings keeps "Find good strategies" (stops at three good ones) and "Test every strategy". The 30-day upkeep runs only when no launch update started.
+- What this does NOT update: `ffmpeg`, `qjs` and `ciadpi.exe` come with the release (they change with a new app version); only yt-dlp and the strategy list can update in place.
+
+Sandbox: `LaunchUpdateTest` and the new `LaunchUpdateDesktopTest` (SSID parsing, the rule) ran with kotlinc + JUnit; `RandomCheck.kt` and `BypassManager` were not compiled (no Gradle, no coroutines jar).
+
+## Patch 78 -- The good/bad strategy list: copy and share (both apps)
+
+Tasks: a log of successful and failed strategies with counts, and a way to copy the good and bad ones for sharing.
+
+The counting already existed (`StrategyLedger`, patch 62: tests, real successes, failures and stalls per connection class and strategy, never fading), on the phone and, through the shared code, on Windows. What was missing was a short list to send around and, on Windows, any screen for it. New:
+
+- `StrategyShare.kt` (shared, pure, `StrategyShareTest`): every strategy with at least one attempt is GOOD (worked at least once and `rate` >= 70%), MIXED (worked, less often) or BAD (never worked), one line each: `net=wifi ok=12 fail=1 stall=0 rate=92% s=<the whole strategy>`; `ok` = working tests + working real uses, `fail` = failed tests + real failures, `stall` = weak failures. Header, legend and summary line on top; no URL, account or network name. Lists from many devices can be merged by the text after `s=`.
+- Phone: Logs -> Strategies shows this list; buttons "Copy good/bad list" (new), "Copy full report" (the old long report, label changed) and Refresh. The headers of both reports carry `platform=android`.
+- Windows: the Logs screen has Log and Strategies tabs (the same buttons); `StrategyReports` builds the texts from the shared ledger, header `platform=windows`.
+
+Sandbox: `StrategyShareTest` ran with kotlinc + JUnit. NOT compiled by Gradle (the Compose edits of `LogsScreen.kt` on both sides).
+
+## Patch 77 -- Yandex DNS as the default, a DNS tip on Home, "by ephedrine" in the title bar (Android)
+
+Three small changes to the phone app.
+
+1. **Yandex DNS (77.88.8.8) is the default DNS of the YouTube tunnel** (`TunnelDns.DEFAULT`; it was Cloudflare 1.1.1.1). The picker in Settings -> "DNS for YouTube" is unchanged and still offers Cloudflare, Google, Quad9, Yandex and the network's own. A person who never chose a server gets Yandex from this version on; a person who chose one keeps it (the stored value is read as before; only an absent or invalid value falls back to the default). A phone with a Private DNS host name still keeps that name (`PrivateDns.tunnelDnsServer`). `TunnelDnsTest` and `PrivateDnsRuleTest` pin the new default and that the other presets stay valid.
+2. **A DNS tip in the hints panel on Home** (`hint_dns`, English and Russian): what DNS is, that the default is Yandex, where to pick another server, and what changes (only the YouTube app's name lookups; a running bypass restarts).
+3. **"by ephedrine" next to the app name in the Home title bar** (`title_by`; `AppFrame` got an optional `titleSuffix`, drawn by `TitleWithSuffix` in the compact top bar and in the rail header): `labelSmall`, `onSurfaceVariant` at 58%, the style of the line at the end of Settings, on the title's baseline.
+
+Not compiled by Gradle (no Android SDK in the sandbox); the DNS rules were run with kotlinc + JUnit.
+
 ## Patch 76 -- Windows release workflow: the ZIP never reached the release folder
 
 The second real run of the Windows release workflow (run 46122618608) got through the tool download, the engine build, the tests and `createDistributable` (reported: the failing step is the packaging one, the log was not seen in full) and

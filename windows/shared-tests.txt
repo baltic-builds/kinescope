@@ -24,6 +24,7 @@ InstagramErrorClassifierTest.kt
 InstagramSanitizerTest.kt
 InstagramShareResolverTest.kt
 InstagramUrlParserTest.kt
+LaunchUpdateTest.kt
 LogFormatTest.kt
 LogRetentionTest.kt
 MaintenanceScheduleTest.kt
@@ -47,6 +48,7 @@ StrategyPriorityTest.kt
 StrategyRankTest.kt
 StrategyRatingTest.kt
 StrategyRouterTest.kt
+StrategyShareTest.kt
 TransportRecoveryTest.kt
 TunnelFlowTest.kt
 TunnelProofTest.kt

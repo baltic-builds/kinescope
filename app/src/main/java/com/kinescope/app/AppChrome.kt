@@ -118,6 +118,8 @@ internal fun ResponsiveContent(innerPadding: PaddingValues, content: @Composable
 internal fun AppFrame(
     section: AppSection,
     title: String,
+    // Patch 77: a small signature drawn right of the title ("by ephedrine" on Home), in the style of the line at the end of Settings.
+    titleSuffix: String? = null,
     showBack: Boolean,
     showNavigation: Boolean,
     onBack: () -> Unit,
@@ -134,7 +136,7 @@ internal fun AppFrame(
         containerColor = MaterialTheme.colorScheme.background,
         // The rail layout applies the safe-drawing insets itself (below), so the Scaffold must not add them too.
         contentWindowInsets = if (rail) WindowInsets(0.dp) else ScaffoldDefaults.contentWindowInsets,
-        topBar = { if (!rail) CompactTopBar(title = title, showBack = showBack, onBack = onBack) },
+        topBar = { if (!rail) CompactTopBar(title = title, titleSuffix = titleSuffix, showBack = showBack, onBack = onBack) },
         bottomBar = {
             if (!rail && showNavigation) {
                 GlassBottomBar(
@@ -173,7 +175,7 @@ internal fun AppFrame(
                 Spacer(modifier = Modifier.width(spec.railGapDp.dp))
             }
             Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                if (rail) ScreenHeader(title = title, showBack = showBack, onBack = onBack)
+                if (rail) ScreenHeader(title = title, titleSuffix = titleSuffix, showBack = showBack, onBack = onBack)
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     content(if (rail) PaddingValues(0.dp) else innerPadding)
                 }
@@ -184,9 +186,9 @@ internal fun AppFrame(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CompactTopBar(title: String, showBack: Boolean, onBack: () -> Unit) {
+private fun CompactTopBar(title: String, titleSuffix: String?, showBack: Boolean, onBack: () -> Unit) {
     TopAppBar(
-        title = { Text(text = title, style = MaterialTheme.typography.headlineSmall) },
+        title = { TitleWithSuffix(title = title, suffix = titleSuffix) },
         navigationIcon = {
             if (showBack) {
                 // Patch 50: a ring too, for the TV interface forced on a window too narrow for the rail.
@@ -204,7 +206,7 @@ private fun CompactTopBar(title: String, showBack: Boolean, onBack: () -> Unit) 
 }
 
 @Composable
-private fun ScreenHeader(title: String, showBack: Boolean, onBack: () -> Unit) {
+private fun ScreenHeader(title: String, titleSuffix: String?, showBack: Boolean, onBack: () -> Unit) {
     val spec = LocalAdaptive.current
     Row(
         modifier = Modifier
@@ -220,13 +222,33 @@ private fun ScreenHeader(title: String, showBack: Boolean, onBack: () -> Unit) {
             }
             Spacer(modifier = Modifier.width(4.dp))
         }
+        TitleWithSuffix(title = title, suffix = titleSuffix, modifier = Modifier.weight(1f))
+    }
+}
+
+/**
+ * Patch 77: the screen title with an optional small signature to its right, on the title's baseline. The signature uses the style and the
+ * colour of the line at the end of Settings ("powered by ephedrine": `labelSmall`, `onSurfaceVariant` at 58%), so the two read as one mark.
+ */
+@Composable
+private fun TitleWithSuffix(title: String, suffix: String?, modifier: Modifier = Modifier) {
+    Row(modifier = modifier, verticalAlignment = Alignment.Bottom) {
         Text(
             text = title,
             style = MaterialTheme.typography.headlineSmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f, fill = false)
         )
+        if (suffix != null) {
+            Text(
+                text = suffix,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.58f),
+                maxLines = 1,
+                modifier = Modifier.padding(start = 6.dp, bottom = 4.dp)
+            )
+        }
     }
 }
 

@@ -98,6 +98,8 @@ compose.desktop {
 
             windows {
                 menuGroup = "Kinescope"
+                // Patch 81: the program file, the Start Menu entry and the shortcuts carry the phone's television icon.
+                iconFile.set(project.file("icons/kinescope.ico"))
                 shortcut = true
                 dirChooser = true
                 // Installs for the current user only: no administrator rights, and the app can update its own tools.

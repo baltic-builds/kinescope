@@ -18,6 +18,7 @@ DpiStrategyStore.kt
 HttpBodyJudge.kt
 InstagramShareResolver.kt
 InstagramUrlParser.kt
+LaunchUpdatePolicy.kt
 LogFormat.kt
 LogRetention.kt
 MaintenanceSchedule.kt
@@ -26,6 +27,7 @@ MediaUrlParser.kt
 NetClass.kt
 NetworkCheck.kt
 ProbeSites.kt
+RandomCheck.kt
 RouteScoreboard.kt
 RunMonitor.kt
 StrategyGroups.kt
@@ -34,6 +36,7 @@ StrategyMemory.kt
 StrategyNames.kt
 StrategyRating.kt
 StrategyRouter.kt
+StrategyShare.kt
 TunnelConfig.kt
 TunnelFlow.kt
 TunnelProbe.kt

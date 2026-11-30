@@ -48,7 +48,11 @@ object DesktopSettings {
     fun closeToTray(context: Context): Boolean = prefs(context).getBoolean("close_to_tray", true)
     fun setCloseToTray(context: Context, on: Boolean) = prefs(context).edit().putBoolean("close_to_tray", on).apply()
 
-    /** Which browser "Watch YouTube" opens: "default", "edge", "chrome", "firefox" (the system default if it is a Chromium one). */
+    /** Patch 80: open a browser window when "Watch YouTube" is pressed. Off by default: the person watches in their own browser. */
+    fun watchOpenBrowser(context: Context): Boolean = prefs(context).getBoolean("watch_open_browser", false)
+    fun setWatchOpenBrowser(context: Context, on: Boolean) = prefs(context).edit().putBoolean("watch_open_browser", on).apply()
+
+    /** Which browser the window opens: "default" (the system's default browser when supported) or a `BrowserLauncher.Kind.key`. */
     fun watchBrowser(context: Context): String = prefs(context).getString("watch_browser", "default") ?: "default"
     fun setWatchBrowser(context: Context, value: String) = prefs(context).edit().putString("watch_browser", value).apply()
 
@@ -59,6 +63,11 @@ object DesktopSettings {
     /** An exported cookies.txt (Netscape format), or empty. */
     fun cookiesFile(context: Context): String = prefs(context).getString("cookies_file", "") ?: ""
     fun setCookiesFile(context: Context, path: String) = prefs(context).edit().putString("cookies_file", path).apply()
+
+    /** Patch 81: the interface zoom in percent: 70..130 in steps of 10 (a stored value is rounded into that range); 100 by default. */
+    fun zoomPercent(context: Context): Int = clampZoom(prefs(context).getInt("zoom_percent", 100))
+    fun setZoomPercent(context: Context, percent: Int) = prefs(context).edit().putInt("zoom_percent", clampZoom(percent)).apply()
+    fun clampZoom(percent: Int): Int = (Math.round(percent / 10.0).toInt() * 10).coerceIn(70, 130)
 
     fun lastToolsUpdate(context: Context): Long = prefs(context).getLong("tools_updated_at", 0L)
     fun setLastToolsUpdate(context: Context, at: Long) = prefs(context).edit().putLong("tools_updated_at", at).apply()

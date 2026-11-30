@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.kinescope.app.BypassVpnController
 import com.kinescope.app.heartbeatSample
 import com.kinescope.desktop.core.AppServices
+import com.kinescope.desktop.core.DesktopSettings
 import com.kinescope.desktop.platform.Str
 
 /** The Home dashboard: how the bypass is doing, "Watch YouTube", the strategy check and the router controls. */
@@ -59,10 +61,10 @@ fun HomeScreen() {
                         route.active -> Str("home_status_active")
                         else -> Str("home_status_off")
                     },
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineMedium,
                     modifier = Modifier.weight(1f)
                 )
-                OutlinedButton(onClick = { bypass.startSearch(full = false) }, enabled = !search.running) { Text(Str("home_refresh")) }
+                OutlinedButton(onClick = { bypass.startRefresh() }, enabled = !search.running) { Text(Str("home_refresh")) }
             }
             Heartbeat(active = route.active, modifier = Modifier.fillMaxWidth().height(56.dp))
             if (search.running) {
@@ -74,7 +76,7 @@ fun HomeScreen() {
                 Text(search.text, style = MaterialTheme.typography.bodyMedium)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Switch(checked = route.active, onCheckedChange = { on ->
+                KinescopeSwitch(checked = route.active, onCheckedChange = { on ->
                     Thread { if (on) bypass.startRoute() else bypass.stopRoute() }.start()
                 })
                 Text(Str("home_route_switch"), modifier = Modifier.weight(1f))
@@ -83,13 +85,28 @@ fun HomeScreen() {
                 Thread {
                     message = bypass.watchYouTube()?.let { Str(it) }
                 }.start()
-            }, modifier = Modifier.fillMaxWidth()) { Text(Str("home_watch_youtube")) }
+            }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = CircleShape) { Text(Str("home_watch_youtube")) }
             message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            // Patch 80: with no window opened by the app, say where the proxy is so the person's own browser can use it.
+            if (route.active && !DesktopSettings.watchOpenBrowser(AppServices.context) && bypass.routePort > 0) {
+                Text(Str("home_proxy_info", bypass.routePort), style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        runCatching {
+                            java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection("127.0.0.1:${bypass.routePort}"), null)
+                        }
+                    }) { Text(Str("home_proxy_copy")) }
+                    OutlinedButton(onClick = { Thread { message = bypass.watchYouTube(forceOpen = true)?.let { Str(it) } }.start() }) { Text(Str("home_open_window")) }
+                }
+            }
+            if (route.active || route.starting || search.running) {
+                OutlinedButton(onClick = { Thread { bypass.stopAll() }.start() }, modifier = Modifier.fillMaxWidth()) { Text(Str("stop")) }
+            }
         }
 
         Section(Str("home_strategy_title")) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Switch(checked = automatic, onCheckedChange = {
+                KinescopeSwitch(checked = automatic, onCheckedChange = {
                     bypass.setAutomatic(it)
                     automatic = it
                 })
@@ -126,7 +143,8 @@ private fun Heartbeat(active: Boolean, modifier: Modifier = Modifier) {
         animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart),
         label = "phase"
     )
-    val lineColor = if (active) Color(0xFF22C55E) else Color(0xFF94A3B8)
+    val extras = KinescopeExtras.colors
+    val lineColor = if (active) extras.pulseAlive else MaterialTheme.colorScheme.outline
     Canvas(modifier) {
         val mid = size.height / 2f
         if (!active) {

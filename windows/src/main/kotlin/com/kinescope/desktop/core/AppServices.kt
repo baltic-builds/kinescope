@@ -1,7 +1,6 @@
 package com.kinescope.desktop.core
 
 import com.kinescope.app.AppLog
-import com.kinescope.app.DpiPrefs
 import com.kinescope.app.DpiStrategyStore
 import com.kinescope.app.NetClassWatcher
 import com.kinescope.desktop.platform.DesktopContext
@@ -52,10 +51,13 @@ object AppServices {
         downloads = DownloadManager(context) { title, text -> notifier(title, text) }
         bypass = BypassManager(context, downloads)
         downloads.start()
-        bypass.maintenanceIfDue()
         AppLog.i("App", "started v=$version os=${System.getProperty("os.name")} ${System.getProperty("os.version")}")
-        // First launch: look for working strategies automatically (the same quick check as the phone's first launch).
-        if (!DpiPrefs.hasRunInitialSearch(context) && com.kinescope.desktop.platform.EngineBinary.file().isFile) bypass.startSearch(full = false)
+        // Patch 79: the phone's rule (LaunchUpdatePolicy): the first launch and a launch on a network not updated on yet refresh the
+        // strategy list and yt-dlp and then test the strategies; a known network runs nothing. Off the UI thread: it runs `netsh`.
+        Thread({
+            val started = runCatching { bypass.launchUpdateIfDue() }.getOrDefault(false)
+            if (!started) bypass.maintenanceIfDue()
+        }, "launch-update").apply { isDaemon = true }.start()
     }
 
     fun shutdown() {

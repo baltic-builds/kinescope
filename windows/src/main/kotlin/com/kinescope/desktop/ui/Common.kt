@@ -5,8 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -24,18 +26,46 @@ import java.awt.datatransfer.DataFlavor
 import java.io.File
 import javax.swing.JFileChooser
 
-/** A titled card; every screen is a column of these. */
+/**
+ * A titled card; every screen is a column of these. Patch 81: the phone's card: the 28dp corner, the tonal `surfaceContainer` layer and
+ * a hairline `outlineVariant` border, with the phone's inner spacing.
+ */
 @Composable
 fun Section(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Card(
+    Surface(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             content()
         }
     }
+}
+
+/** Brand orange when on, neutral gray when off, in both themes: the phone's `KinescopeSwitch`. */
+@Composable
+fun KinescopeSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: Boolean = true) {
+    val scheme = MaterialTheme.colorScheme
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        enabled = enabled,
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = scheme.onPrimary,
+            checkedTrackColor = scheme.primary,
+            checkedBorderColor = scheme.primary,
+            uncheckedThumbColor = scheme.onSurfaceVariant,
+            uncheckedTrackColor = scheme.surfaceVariant,
+            uncheckedBorderColor = scheme.outline,
+            disabledCheckedThumbColor = scheme.onPrimary.copy(alpha = 0.60f),
+            disabledCheckedTrackColor = scheme.primary.copy(alpha = 0.50f),
+            disabledUncheckedThumbColor = scheme.onSurfaceVariant.copy(alpha = 0.65f),
+            disabledUncheckedTrackColor = scheme.surfaceVariant.copy(alpha = 0.65f)
+        )
+    )
 }
 
 /** A button that opens a menu of [options] (label to value); [selected] is shown on the button. */

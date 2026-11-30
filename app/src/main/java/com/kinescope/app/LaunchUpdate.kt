@@ -8,7 +8,6 @@ import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import androidx.core.content.ContextCompat
 import java.net.Inet4Address
-import java.security.MessageDigest
 
 // Patch 64: WHEN the app updates itself. One rule, replacing patch 55's per-version class checks, patch 56's twice-a-day random check
 // and patch 63's first-launch question:
@@ -19,67 +18,6 @@ import java.security.MessageDigest
 // "The update" is `DpiSearchService.startUpdate`: the list and yt-dlp first, then the refresh of the strategies (random order, until three
 // reach 85 or more, see `SearchGoal.REFRESH`). Besides this, `YtOfflineApp` refreshes yt-dlp and the list every 30 days
 // (`MaintenanceSchedule`) and at an install or an update; those two need no network knowledge.
-
-/**
- * A network as a short, stable name. Only a hash is ever stored (a Wi-Fi name is personal): it answers "have I been here" and nothing else.
- */
-internal object NetworkKey {
-    /** The key of mobile data: every carrier is one network here (a SIM change is not a new place). */
-    val MOBILE: String = hash("mobile")
-
-    /** The key of a wired connection. */
-    val ETHERNET: String = hash("ethernet")
-
-    fun hash(raw: String): String =
-        MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8)).take(8).joinToString("") { "%02x".format(it) }
-
-    fun wifi(ssid: String): String = hash("wifi:" + ssid)
-
-    /** The Wi-Fi name as the system reports it: without the quotes, and null for "no name" (blank, `<unknown ssid>`, `0x`). */
-    fun cleanSsid(raw: String?): String? {
-        val text = raw?.trim()?.removeSurrounding("\"")?.trim() ?: return null
-        if (text.isEmpty() || text == "0x" || text.equals("<unknown ssid>", ignoreCase = true)) return null
-        return text
-    }
-
-    /** The network address of [address]/[prefix] (the host part cleared), so a changed DHCP lease is still the same network. */
-    fun subnet(address: ByteArray, prefix: Int): String {
-        val bits = prefix.coerceIn(0, address.size * 8)
-        val masked = ByteArray(address.size) { index ->
-            val keep = (bits - index * 8).coerceIn(0, 8)
-            (address[index].toInt() and (0xFF shl (8 - keep)) and 0xFF).toByte()
-        }
-        return masked.joinToString(".") { (it.toInt() and 0xFF).toString() } + "/" + bits
-    }
-
-    /** What stands in for the name when the phone may not read it (no location permission): the gateway and the subnet. */
-    fun linkFingerprint(gateway: String?, subnet: String?): String = hash("wifi-link:" + (gateway ?: "-") + ":" + (subnet ?: "-"))
-}
-
-internal enum class UpdateReason { NONE, FIRST_LAUNCH, NEW_NETWORK }
-
-/** Pure, unit-tested in `LaunchUpdateTest`. */
-internal object LaunchUpdatePolicy {
-    /** An update that was started and did not finish (stopped, no connection) is not started again at the next launch within this time. */
-    const val RETRY_GAP_MS = 6L * 60L * 60L * 1000L
-
-    /** How many networks are remembered; the oldest is forgotten first. */
-    const val MAX_KNOWN = 24
-
-    /**
-     * [known] are the networks an update has finished on (oldest first), [current] the network now (null: no usable connection),
-     * [attemptAt] when an update was last started (0 = never).
-     */
-    fun decide(known: List<String>, current: String?, attemptAt: Long, now: Long): UpdateReason = when {
-        current == null -> UpdateReason.NONE
-        current in known -> UpdateReason.NONE
-        attemptAt > 0L && (now - attemptAt) in 0L until RETRY_GAP_MS -> UpdateReason.NONE
-        known.isEmpty() -> UpdateReason.FIRST_LAUNCH
-        else -> UpdateReason.NEW_NETWORK
-    }
-
-    fun remember(known: List<String>, key: String): List<String> = (known.filter { it != key } + key).takeLast(MAX_KNOWN)
-}
 
 /** What the launch has to do next. */
 internal enum class LaunchStep { NOTHING, ASK_WIFI_NAME, UPDATE }

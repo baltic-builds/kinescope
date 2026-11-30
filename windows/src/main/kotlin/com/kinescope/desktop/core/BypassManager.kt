@@ -10,9 +10,11 @@ import com.kinescope.app.DpiPrefs
 import com.kinescope.app.DpiStrategyParser
 import com.kinescope.app.DpiStrategyStore
 import com.kinescope.app.NetClassWatcher
+import com.kinescope.app.RandomCheck
 import com.kinescope.app.Reach
 import com.kinescope.app.SearchGoal
 import com.kinescope.app.StrategyOutcome
+import com.kinescope.app.UpdateReason
 import com.kinescope.desktop.platform.Str
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -112,6 +114,87 @@ class BypassManager(private val context: Context, private val downloads: Downloa
         }
     }
 
+    /** The strategy in use by the route, or null when it is off. */
+    fun activeLine(): String? = routeLine
+
+    /**
+     * Patch 79: the Home button, as on the phone (`DpiSearchService.startRefresh`): every way is a candidate in random order and the check
+     * ends when three are confirmed at 85 or more (`SearchGoal.REFRESH`) or the list is used up; what works joins the router's list, what
+     * does not leaves it. Downloads step aside while it runs. No-op while another check runs.
+     */
+    fun startRefresh() = startRandom(updateFirst = false)
+
+    /**
+     * Patch 79: the automatic update of the phone's rule (`LaunchUpdatePolicy`): on the first launch and on a network not updated on yet the
+     * strategy list and yt-dlp are refreshed, then the strategies. Returns true when one was started (the 30-day upkeep then is not needed).
+     */
+    fun launchUpdateIfDue(): Boolean {
+        if (!com.kinescope.desktop.platform.EngineBinary.file().isFile) return false
+        if (DesktopLaunchUpdate.reason(context) == UpdateReason.NONE) return false
+        startRandom(updateFirst = true)
+        return searching.get()
+    }
+
+    private fun startRandom(updateFirst: Boolean) {
+        if (!searching.compareAndSet(false, true)) return
+        stopSearch.set(false)
+        searchMutable.value = SearchState(running = true, text = Str("bypass_search_starting"))
+        Thread({ runRandom(updateFirst) }, "strategy-refresh").apply { isDaemon = true }.start()
+    }
+
+    private fun runRandom(updateFirst: Boolean) {
+        val resume = downloads.suspendAll()
+        try {
+            val cls = NetClassWatcher.current(context)
+            val key = if (updateFirst) DesktopLaunchUpdate.currentKey() else null
+            if (updateFirst) {
+                DesktopLaunchUpdate.markAttempt(context)
+                runCatching { DpiStrategyStore.update(context) }.onFailure { AppLog.e("Update", "Strategy list refresh failed", it) }
+                runCatching { Tools.updateYtDlp() }
+                DesktopSettings.setLastToolsUpdate(context, System.currentTimeMillis())
+            }
+            val report = RandomCheck.run(
+                context,
+                cls,
+                active = routeLine,
+                count = Int.MAX_VALUE,
+                goal = SearchGoal.REFRESH,
+                isCancelled = { stopSearch.get() },
+                waitIfPaused = {},
+                onProgress = { snapshot ->
+                    val fraction = if (snapshot.total > 0) snapshot.index.toFloat() / snapshot.total else null
+                    searchMutable.value = SearchState(
+                        running = true,
+                        text = Str("bypass_search_progress", snapshot.index, snapshot.total, snapshot.strong(SearchGoal.REFRESH_SCORE)),
+                        fraction = fraction
+                    )
+                }
+            )
+            // The update counts as done when it was not stopped and the engine could reach the hosts at all (the phone's rule).
+            if (key != null && !stopSearch.get() && report.status != RandomCheck.NO_ROUTE && report.status != RandomCheck.NET_CHANGED) {
+                DesktopLaunchUpdate.markDone(context, key)
+            }
+            if (report.tested > 0 || report.status == RandomCheck.DONE) {
+                DpiPrefs.setHasRunInitialSearch(context, true)
+                DpiPrefs.setLastSearchAt(context, System.currentTimeMillis())
+            }
+            finish(
+                when {
+                    stopSearch.get() && report.tested == 0 -> Str("bypass_search_stopped")
+                    report.tested > 0 -> Str("bypass_search_found")
+                    report.status == RandomCheck.NO_ROUTE -> Str("bypass_search_no_route")
+                    else -> Str("bypass_search_none")
+                }
+            )
+        } catch (e: Exception) {
+            AppLog.e("Bypass", "Strategy refresh failed", e)
+            finish(Str("bypass_operation_failed"))
+        } finally {
+            searching.set(false)
+            resume()
+        }
+    }
+
     private fun finish(text: String) {
         searchMutable.value = SearchState(running = false, text = text, finished = true)
     }
@@ -144,12 +227,22 @@ class BypassManager(private val context: Context, private val downloads: Downloa
 
     fun isRouteActive(): Boolean = BypassVpnController.state.value.active
 
-    /** Starts the route (if it is not up) and opens the browser window. Returns false with a message key when it cannot. */
-    fun watchYouTube(): String? {
+    /**
+     * Starts the route (if it is not up). Patch 80: the browser window opens only when the setting asks for it (or [forceOpen]); otherwise
+     * the person watches in their own browser, pointed at the proxy shown on Home. Returns a message key when something failed, else null.
+     */
+    fun watchYouTube(forceOpen: Boolean = false): String? {
         if (!isRouteActive() && !startRoute()) {
             return BypassVpnController.state.value.errorKey ?: "bypass_route_failed"
         }
+        if (!forceOpen && !DesktopSettings.watchOpenBrowser(context)) return null
         return if (BrowserLauncher.launch(DesktopSettings.watchBrowser(context), routePort)) null else "bypass_no_browser"
+    }
+
+    /** Patch 80: the Stop button of Home (the phone's Stop): ends a running check and turns the route off. */
+    fun stopAll() {
+        stopSearch.set(true)
+        stopRoute()
     }
 
     @Synchronized

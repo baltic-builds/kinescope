@@ -15,8 +15,8 @@ class PrivateDnsRuleTest {
 
     @Test
     fun withoutOneTheTunnelUsesTheFixedResolver() {
-        assertEquals("1.1.1.1", PrivateDns.tunnelDnsServer(PrivateDnsState.Off))
-        assertEquals("1.1.1.1", PrivateDns.tunnelDnsServer(PrivateDnsState.Unknown))
+        assertEquals("77.88.8.8", PrivateDns.tunnelDnsServer(PrivateDnsState.Off))
+        assertEquals("77.88.8.8", PrivateDns.tunnelDnsServer(PrivateDnsState.Unknown))
     }
 
     @Test

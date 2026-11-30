@@ -6,13 +6,15 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Patch 64: the DNS choice of the YouTube tunnel (a ByeByeDPI-style picker; Yandex is a preset, Cloudflare stays the default). */
+/** Patch 64: the DNS choice of the YouTube tunnel (a ByeByeDPI-style picker). Patch 77: Yandex is the default, the other presets stay. */
 class TunnelDnsTest {
     @Test
-    fun theDefaultIsStillCloudflareAndYandexIsAPreset() {
-        assertEquals("1.1.1.1", TunnelDns.DEFAULT)
+    fun yandexIsTheDefaultAndTheOtherPresetsAreKept() {
+        assertEquals("77.88.8.8", TunnelDns.DEFAULT)
         assertEquals("77.88.8.8", TunnelDns.YANDEX)
         assertTrue(TunnelDns.YANDEX in TunnelDns.PRESETS)
+        // A person who chose Cloudflare, Google, Quad9 or the network's own keeps it: those values are still valid.
+        for (kept in listOf(TunnelDns.CLOUDFLARE, TunnelDns.GOOGLE, TunnelDns.QUAD9, TunnelDns.SYSTEM)) assertTrue(TunnelDns.isValid(kept))
     }
 
     @Test
@@ -25,7 +27,7 @@ class TunnelDnsTest {
     @Test
     fun theChoiceIsTheServerTheTunnelHandsOut() {
         assertEquals("77.88.8.8", PrivateDns.tunnelDnsServer(PrivateDnsState.Off, TunnelDns.YANDEX))
-        assertEquals("1.1.1.1", PrivateDns.tunnelDnsServer(PrivateDnsState.Off))
+        assertEquals("77.88.8.8", PrivateDns.tunnelDnsServer(PrivateDnsState.Off))
     }
 
     @Test

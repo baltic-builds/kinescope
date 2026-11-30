@@ -23,8 +23,8 @@ internal sealed interface PrivateDnsState {
 
 /**
  * Patch 64: the DNS server the YouTube tunnel hands the app, a choice like the one ByeByeDPI added (its "DNS" dialog lists the system's own,
- * Google, Cloudflare, Quad9 and Yandex; Yandex DNS is one of those presets, not a new default: ByeByeDPI's own default is still 1.1.1.1, which is
- * also Kinescope's). The tunnel uses it for the YouTube app's name lookups only. A phone with a Private DNS host name keeps that name
+ * Google, Cloudflare, Quad9 and Yandex; Patch 77: Yandex DNS (77.88.8.8) is the default; before it the default was Cloudflare, ByeByeDPI's own. A person who chose a server
+ * in Settings keeps that choice). The tunnel uses it for the YouTube app's name lookups only. A phone with a Private DNS host name keeps that name
  * (see [PrivateDns.tunnelDnsServer]). Pure, unit-tested in `TunnelDnsTest`.
  */
 internal object TunnelDns {
@@ -34,7 +34,7 @@ internal object TunnelDns {
     const val GOOGLE = "8.8.8.8"
     const val QUAD9 = "9.9.9.9"
     const val YANDEX = "77.88.8.8"
-    const val DEFAULT = CLOUDFLARE
+    const val DEFAULT = YANDEX
 
     /** In the order Settings lists them. */
     val PRESETS = listOf(CLOUDFLARE, GOOGLE, QUAD9, YANDEX, SYSTEM)
@@ -44,7 +44,7 @@ internal object TunnelDns {
 
 internal object PrivateDns {
     /** The resolver the tunnel hands the YouTube app when the phone has no Private DNS name of its own. */
-    const val TUNNEL_DNS = "1.1.1.1"
+    const val TUNNEL_DNS = TunnelDns.DEFAULT
 
     /**
      * `LinkProperties.getPrivateDnsServerName()` (API 28, so always present at minSdk 29) of the default network of this app's

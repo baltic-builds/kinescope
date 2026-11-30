@@ -122,6 +122,12 @@ downloads the ZIP in a browser and double-clicks without the script. On Windows 
 | 74 | CI fix: `sha256sum` backslash prefix on the Windows runner, pipe-free smoke test, path handling |
 | 75 | Documentation of the whole program |
 | 76 | CI fix: the portable ZIP was written to the wrong place (`7z` got a POSIX path), relative output dir, signtool paths, release step hardening |
+| 77 | Android only: Yandex DNS default, DNS tip, "by ephedrine" title (no Windows change: the Windows route resolves names through the proxy) |
+| 78 | Strategies tab in Logs with the good/bad list and the full report, both copyable (shared `StrategyShare`) |
+| 79 | Phone update policy on Windows (`LaunchUpdatePolicy`, `RandomCheck` shared); automatic update on first launch and on a new network; Home Refresh = phone refresh |
+| 80 | Browsers (Chromium and Firefox families, default browser detection), no automatic window, proxy address on Home, Stop button, cookies.txt picker hidden |
+| 81 | Phone theme and shapes, television icon (`.ico`, tray, shortcut), drawn navigation icons, zoom 70-130% |
+| 82 | Compile fixes: missing import in `Main.kt`, visibility of `DesktopLaunchUpdate.reason` |
 
 ## Verification gates (open)
 
