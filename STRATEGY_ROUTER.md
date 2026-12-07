@@ -214,7 +214,7 @@ that line excluded, and the live check of the start-up picks the next one that p
 chain (never fewer than three) in ten minutes, so a chain of six is walked once; a chain with no alternative runs one `searchOnDemand` (the 2-working goal) per tunnel run
 first; then the tunnel is stopped as unusable, as before.
 
-**Priority strategies** (`StrategyPriority`): per class, strategies that lead by default. Wi-Fi has two (the `-d1 -s1+s -d3+s ...-d35+s -a1` and `-d1 -s1+s -d1+s ...-s30+s -a1`
+**Priority strategies** (`StrategyPriority`; widened into the preset by patch 84, section 7f): per class, strategies that lead by default. Wi-Fi has two (the `-d1 -s1+s -d3+s ...-d35+s -a1` and `-d1 -s1+s -d1+s ...-s30+s -a1`
 lines of the community list); mobile has none. They are first in `DpiStrategyStore.candidates`, first in a search of the class and first among never-tested strategies; among
 strategies rated 50 or more they count +10 when a chain (`StrategyRouter.scorer`) or the ranking (`StrategyRank.order`) is ordered. The displayed rating is not changed;
 a strategy rated below 50 gets no bonus. A priority is a prior: it is never written into a chain without a test, and a failed priority strategy sinks like any other.
@@ -260,6 +260,48 @@ The tunnel has three witnesses and they are NOT equal. In order of weight: (1) t
 
 A name lookup that returns nothing is not a missing route. `DnsFallback` turns on for 10 minutes when `DpiBypass.reach` finds that the host answers by address but not by name (or the tunnel's probe finds the lookup dead): every check then connects through the engine by IPv4 address (`connectToHost`), from an address remembered earlier or a plain UDP query to 1.1.1.1 / 8.8.8.8. It never changes ratings and never marks a strategy; it only stops a dead lookup from being read as a failed strategy. Downloads (`socks5h`) are not covered.
 
+## 7f. The preset and the exclusion list (patches 84-85)
+
+Sources: two testers' `kinescope-strategies` reports. Report 1 (one Wi-Fi and one mobile network): 108 strategies, 125 tests, 7 strategies with any success, and almost every test on the mobile network failed. Report 2 (a long-running install, 2026-11-03 to 2026-12-04): 201 strategies, 380 tests, 44 strategies with a success, and the mobile tests PASSED there (a good share of the mobile lines worked), so report 1's mobile failures were that network, not a broken test.
+
+**The preset** is `StrategyPriority`: ten Wi-Fi lines and four mobile lines, best first, cut by `tools/strategy_cut.py` (section 7g) from both reports summed. It is always on offer (`withPriority` adds a line a downloaded list dropped; several proven lines are older forms that upstream has since changed), it is tested first, wins ties among strategies nothing is known about, gets the +10 bonus while rated 50 or more, and is the untested starting chain of a fresh install (`seedStartingChains`). Evidence beats it. What each line showed on its class:
+
+Wi-Fi:
+
+1. tests 8/8, real 1/0, stall 0: `-d1 -s4 -d8 -s1+s -d5+s -s10+s -d20+s -a1`
+2. tests 3/3, real 8/1, stall 1: `-d1 -s1+s -d1+s -s3+s -d6+s -s12+s -d14+s -s20+s -d24+s -s30+s -a1`
+3. tests 5/5, real 7/1, stall 1: `-d1 -s1+s -d3+s -s6+s -d9+s -s12+s -d15+s -s20+s -d25+s -s30+s -d35+s -a1`
+4. tests 6/6, real 0/0, stall 0: `-d1 -s1+s -s3+s -s6+s -s9+s -s12+s -s15+s -s20+s -s30+s -a1`
+5. tests 4/4, real 0/0, stall 0: `-d1 -d3+s -s6+s -d6+s -s7+s -d8+s -s10+s -a1 -t12 -At,r,s,c -r3`
+6. tests 0/0, real 2/0, stall 0: `-d1 -d3+s -s6+s -d9+s -s12+s -d15+s -s20+s -d25+s -s30+s -d35+s -r1+s -S -a1 -As -d1 -d3+s -s6+s -d9+s -s12+s -d15+s -s20+s -d25+s -s30+s -d35+s -S -a1`
+7. tests 2/2, real 1/0, stall 0: `-d1 -s1+s -d2+s -s3+s -d6+s -s12+s -d14+s -s20+s -d24+s -s30+s -a1`
+8. tests 4/4, real 0/0, stall 0: `-r5+s -s25+s -a1 -At,r,s,c -s50 -r5+s -s50+s -a1`
+9. tests 6/6, real 0/0, stall 2: `-o1 -r-5+se -a1`
+10. tests 3/3, real 0/0, stall 0: `-d1 -d3+s -s6+s -d9+s -s12+s -d15+s -s20+s -d25+s -s30+s -d35+s -r1+s -S -a1 -At,r,s,c -d1 -d3+s -s6+s -d9+s -s12+s -d15+s -s20+s -d25+s -s30+s -d35+s -S -a1`
+
+Mobile:
+
+1. tests 1/1, real 4/0, stall 1: `-d1 -s1+s -d2+s -s3+s -d6+s -s12+s -d14+s -s20+s -d24+s -s30+s -a1`
+2. tests 2/3, real 2/0, stall 0: `-d1 -s1+s -d1+s -s3+s -d6+s -s12+s -d14+s -s20+s -d24+s -s30+s -a1`
+3. tests 4/4, real 1/0, stall 2: `-o1 -r-5+se -a1 -At,r,s,c -d1 -n {sni} -Qr -f-1 -a1`
+4. tests 3/3, real 0/0, stall 0: `-s4+s -r9+s -Qr -n {sni} -S -a1`
+
+Compared with patch 84's cut: seven lines are new (among them the fixed successor of the user's own Wi-Fi line, `-d1 -s1+s -d2+s ...`, which is the best mobile strategy of both reports), three dropped out because the second report did not back them (`-r-1+s -o20+sm ...`, and the older `-At,r,s` forms of the OOB+SNI and the tlsrec lines, whose current `-At,r,s,c` forms replaced them).
+
+**The exclusion list** is `StrategyDenylist`: ten lines that failed at least four tests in the two reports together, never worked and never carried real traffic. `DpiStrategyStore.candidates` drops them (the preset is exempt), so checks and refreshes skip them and a downloaded list cannot bring them back. A pin, a stored chain and the stored ratings are not touched. The first cut (patch 84, one report) excluded two lines that report 2 showed working (`-o1 -f-1 -r-5+se -a1` on mobile, `-d1` on Wi-Fi); both are out of the list now. It is a one-way door (an excluded line is never offered, so it can never show new evidence): re-cut with every new report; the tool prints "excluded line worked" conflicts.
+
+**The bundled snapshot** is upstream's list at commit 6a722c9 (2026-11-24, "Fix split cancel, offsets order and syntax errors"), 59 distinct lines.
+
+## 7g. Cutting the lists from reports (patch 85)
+
+**What a report says now.** `fmt=2`. Under the summary the long report has a digest: `#best net=wifi n=5 of 12` and `#worst ...` blocks (at most five lines per class and kind, `net=wifi lb=79 ok=9 fail=0 stall=0 tag=preset s=...`), so the best and the worst survive a paste that is cut short. Every row may end with ` v=top` or ` v=out` (only those two) and ` tag=preset` or ` tag=excluded` before ` s=`; the good/bad share list gets the tag too. `tag=excluded` together with `v=top` is a conflict: a line the app no longer offers worked on this device.
+
+**The rule** (`StrategyVerdict`, the same numbers as the tool): the score `lb` is the lower end of a Wilson interval (z = 1.64, about 90%) of the success rate over weighted attempts: a real use counts twice a test, a weak failure (7 s stall) half a failure. `v=top`: at least 3 weighted successes and `lb` of 0.50 or more. `v=out`: no success and at least 3 failures on the class. Eight tests of eight with one real use gives 0.79; two of two gives 0.4, so a lucky pair does not make the preset.
+
+**The tool.** `tools/strategy_cut.py report1.txt report2.docx ...` (standard library only; a `.docx` the report was pasted into is read as well; `python3 -m unittest tools/test_strategy_cut.py` runs its tests). It sums the reports per class and line and prints the best per class (`--top`, default 8), the worst (no success anywhere and at least 4 failures in total, `--worst`, default 10), and, run from the repository, a comparison with the lists in `StrategyRouter.kt`: conflicts (a preset line that never worked, an excluded line that worked), new candidates and drop candidates, then Kotlin ready to paste. Different testers' networks are summed on purpose: a strategy that works on several networks outranks one that worked on a single network.
+
+**To collect a report:** Logs -> Strategies -> Copy report (or Copy good/bad list), paste into a text file or a document, send it. The long report is best-first, so a cut-off loses the worst rows, and the digest at its top is the part that survives.
+
 ## 8. Reachability (patch 54)
 
 A strategy only changes what is done to the TLS ClientHello after the TCP connection exists. A failure at the CONNECT stage with SOCKS reply
@@ -300,7 +342,7 @@ does not reach YouTube at all it says so (section 8).
 | Tunnel probe / flow window / first probe | 30 s / 10 s / 45 s | `BypassVpnService` |
 | Tunnel strategy switches | a 7 s stall (`TunnelStall`), 2 failed probes or 3 one-way windows; at most one per chain strategy (min 3) per 10 min, 4 s apart; the failed line is excluded from its own restart | `BypassVpnService`, `TunnelStall`, `RotationLimits`, `TunnelRotation` |
 | Stall rule | read every 1 s; 7 s; 8 packets / 3000 B sent; 16 KB back = working; ratio 3 | `TunnelStall` |
-| Priority bonus (Wi-Fi: 2 strategies) | +10 rating points when ordering, rated 50 or more only | `StrategyPriority.BONUS` |
+| Priority bonus (preset: 7 Wi-Fi, 3 mobile lines) | +10 rating points when ordering, rated 50 or more only | `StrategyPriority.BONUS` |
 | Home manual choices | 5 best of the current class's canonical ranking | `StrategyRank.MANUAL_CHOICES` |
 | Check goal (Home, first, class) | 3 working, each scoring 80 or more | `SearchGoal.GOOD`, `SearchGoal.GOOD_SCORE` |\n| Settings -> Test strategies | every strategy of the list | mode `full` |\n| Cold-start record | `StrategyLedger.history` 60 or more and a success | `StrategyLedger.MIN_HISTORY` |\n| Ledger size | 400 (class, strategy) pairs | `StrategyLedger.MAX_ENTRIES` |
 | Start-up search goal | 2 working | `SearchGoal.QUICK` |

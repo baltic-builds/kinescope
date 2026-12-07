@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,11 +36,12 @@ private fun copyToClipboard(text: String) {
 @Composable
 fun LogsScreen(onBack: () -> Unit) {
     var strategies by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    PageColumn(scroll = false) {
+        PageHeader(Str("settings_logs"))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onBack) { Text(Str("back")) }
-            if (strategies) OutlinedButton(onClick = { strategies = false }) { Text(Str("logs_tab_log")) } else Button(onClick = { strategies = false }) { Text(Str("logs_tab_log")) }
-            if (strategies) Button(onClick = { strategies = true }) { Text(Str("logs_tab_strategies")) } else OutlinedButton(onClick = { strategies = true }) { Text(Str("logs_tab_strategies")) }
+            SecondaryButton(onClick = onBack) { Text(Str("back")) }
+            if (strategies) SecondaryButton(onClick = { strategies = false }) { Text(Str("logs_tab_log")) } else PrimaryButton(onClick = { strategies = false }) { Text(Str("logs_tab_log")) }
+            if (strategies) PrimaryButton(onClick = { strategies = true }) { Text(Str("logs_tab_strategies")) } else SecondaryButton(onClick = { strategies = true }) { Text(Str("logs_tab_strategies")) }
         }
         if (strategies) StrategiesPanel() else LogPanel()
     }
@@ -53,9 +52,9 @@ private fun LogPanel() {
     var lines by remember { mutableStateOf(AppLog.readLines()) }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { lines = AppLog.readLines() }) { Text(Str("logs_refresh")) }
-            OutlinedButton(onClick = { copyToClipboard(lines.joinToString("\n")) }) { Text(Str("logs_copy")) }
-            OutlinedButton(onClick = { AppLog.clear(); lines = emptyList() }) { Text(Str("logs_clear")) }
+            SecondaryButton(onClick = { lines = AppLog.readLines() }) { Text(Str("logs_refresh")) }
+            SecondaryButton(onClick = { copyToClipboard(lines.joinToString("\n")) }) { Text(Str("logs_copy")) }
+            SecondaryButton(onClick = { AppLog.clear(); lines = emptyList() }) { Text(Str("logs_clear")) }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Text(
@@ -74,15 +73,15 @@ private fun StrategiesPanel() {
     var copied by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = {
+            PrimaryButton(onClick = {
                 copyToClipboard(share)
                 copied = Str("strategy_share_copied")
             }) { Text(Str("copy_strategy_share")) }
-            OutlinedButton(onClick = {
+            SecondaryButton(onClick = {
                 copyToClipboard(StrategyReports.full(AppServices.context, version))
                 copied = Str("strategy_report_copied")
             }) { Text(Str("copy_strategy_report")) }
-            OutlinedButton(onClick = {
+            SecondaryButton(onClick = {
                 share = StrategyReports.share(AppServices.context, version)
                 copied = null
             }) { Text(Str("logs_refresh")) }

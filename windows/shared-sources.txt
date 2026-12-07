@@ -37,6 +37,7 @@ StrategyNames.kt
 StrategyRating.kt
 StrategyRouter.kt
 StrategyShare.kt
+StrategyVerdict.kt
 TunnelConfig.kt
 TunnelFlow.kt
 TunnelProbe.kt

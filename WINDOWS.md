@@ -128,6 +128,7 @@ downloads the ZIP in a browser and double-clicks without the script. On Windows 
 | 80 | Browsers (Chromium and Firefox families, default browser detection), no automatic window, proxy address on Home, Stop button, cookies.txt picker hidden |
 | 81 | Phone theme and shapes, television icon (`.ico`, tray, shortcut), drawn navigation icons, zoom 70-130% |
 | 82 | Compile fixes: missing import in `Main.kt`, visibility of `DesktopLaunchUpdate.reason` |
+| 83 | Fluent / Windows 11 interface: one H1 and status row, one action per state, one toggle, solid buttons, focus ring, outline icons, flat rail, cards on a 4px grid, friendly failure screen, strategy card, accordion; same components on every tab |
 
 ## Verification gates (open)
 

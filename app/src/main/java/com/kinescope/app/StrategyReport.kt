@@ -15,7 +15,7 @@ internal object StrategyReport {
     private fun header(context: Context, tag: String, now: Long): String {
         val info = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
         return buildString {
-            append(tag).append(" fmt=1 platform=android app=")
+            append(tag).append(" fmt=2 platform=android app=")
             append(info?.versionName ?: "?").append('(').append(info?.longVersionCode ?: 0L).append(')')
             append(" android=").append(Build.VERSION.RELEASE).append('/').append(Build.VERSION.SDK_INT)
             append(" dev=").append(Build.MODEL.replace(' ', '_'))

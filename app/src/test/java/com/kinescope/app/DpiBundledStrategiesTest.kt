@@ -34,11 +34,11 @@ class DpiBundledStrategiesTest {
     }
 
     @Test
-    fun builtInsPlusBundledListGiveAllSeventyTwoStrategies() {
+    fun builtInsPlusBundledListGiveAllSeventyOneStrategies() {
         val bundled = DpiStrategyParser.parseList(asset.readText())
-        assertEquals(60, bundled.size)
+        assertEquals(59, bundled.size) // upstream's list holds one line twice
         assertTrue(DpiBuiltInStrategies.lines.none { it in bundled })
-        assertEquals(72, (DpiBuiltInStrategies.lines + bundled).distinct().size)
+        assertEquals(71, (DpiBuiltInStrategies.lines + bundled).distinct().size)
     }
 
     @Test
@@ -68,7 +68,7 @@ class DpiBundledStrategiesTest {
         val bundled = DpiStrategyParser.parseList(asset.readText())
         assertTrue(bundled.none { Regex("-A[a-z](\\s|$)").containsMatchIn(it) })
         assertTrue(bundled.any { "-At,r,s,c" in it })
-        assertTrue(StrategyPriority.WIFI.all { it in bundled })
+        // Patch 84: the preset keeps the proven OLDER forms of some lines (-As, -At,r,s), so it is not a subset of the snapshot any more.
     }
 
     @Test

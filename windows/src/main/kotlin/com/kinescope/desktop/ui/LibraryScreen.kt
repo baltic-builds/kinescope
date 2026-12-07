@@ -11,9 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -43,17 +41,18 @@ fun LibraryScreen() {
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(version, tick) { items = Library.list(dir) }
 
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    PageColumn(scroll = false) {
+        PageHeader(Str("nav_library"))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(dir.path, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-            OutlinedButton(onClick = { dir.mkdirs(); runCatching { java.awt.Desktop.getDesktop().open(dir) } }) { Text(Str("library_open_folder")) }
+            SecondaryButton(onClick = { dir.mkdirs(); runCatching { java.awt.Desktop.getDesktop().open(dir) } }) { Text(Str("library_open_folder")) }
         }
         if (items.isEmpty()) {
             Text(Str("library_empty"), style = MaterialTheme.typography.bodyLarge)
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(items, key = { it.file.path }) { item ->
-                    Card(Modifier.fillMaxWidth()) {
+                    FluentCard(Modifier.fillMaxWidth(), padding = 0.dp) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(item.file.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
                             Text(
@@ -61,9 +60,9 @@ fun LibraryScreen() {
                                 style = MaterialTheme.typography.bodySmall
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = { Library.open(item.file) }) { Text(Str("library_play")) }
-                                TextButton(onClick = { Library.showInFolder(item.file) }) { Text(Str("library_show")) }
-                                TextButton(onClick = { toDelete = item }) { Text(Str("library_delete")) }
+                                SubtleButton(onClick = { Library.open(item.file) }) { Text(Str("library_play")) }
+                                SubtleButton(onClick = { Library.showInFolder(item.file) }) { Text(Str("library_show")) }
+                                SubtleButton(onClick = { toDelete = item }) { Text(Str("library_delete")) }
                             }
                         }
                     }
@@ -76,8 +75,8 @@ fun LibraryScreen() {
             onDismissRequest = { toDelete = null },
             title = { Text(Str("library_delete_title")) },
             text = { Text(item.file.name) },
-            confirmButton = { TextButton(onClick = { Library.delete(item.file); toDelete = null; tick++ }) { Text(Str("library_delete")) } },
-            dismissButton = { TextButton(onClick = { toDelete = null }) { Text(Str("cancel")) } }
+            confirmButton = { SubtleButton(onClick = { Library.delete(item.file); toDelete = null; tick++ }) { Text(Str("library_delete")) } },
+            dismissButton = { SubtleButton(onClick = { toDelete = null }) { Text(Str("cancel")) } }
         )
     }
 }

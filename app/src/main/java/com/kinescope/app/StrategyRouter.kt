@@ -188,9 +188,9 @@ internal object RandomCheckPolicy {
 }
 
 /**
- * Patch 59: strategies that lead a connection class by default, before the app has learned anything about them. Today only the
- * Wi-Fi group has any: two long split/disorder lines that the user's own ByeByeDPI runs on Wi-Fi (both are in the community list
- * already; here they are put first). A priority is a PRIOR, not a verdict: evidence beats it.
+ * Patch 59, widened in patch 84 and recut in patch 85 ("the preset"): strategies that lead a connection class by default, before the app has learned anything
+ * about them: ten for Wi-Fi and four for mobile data, each with real evidence from a tester's report, always on offer even when a
+ * downloaded list dropped them. A priority is a PRIOR, not a verdict: evidence beats it.
  * - the search tests them first, and among strategies nothing is known about they come first ([StrategyRank.order]);
  * - among strategies rated [StrategyRating.ELIGIBLE] or better they count [BONUS] points more when a chain is ordered
  *   ([StrategyRouter.scorer]) or the ranking is made, so they lead unless another strategy is clearly better;
@@ -201,21 +201,74 @@ internal object RandomCheckPolicy {
  * Pure, unit-tested in `StrategyPriorityTest`.
  */
 internal object StrategyPriority {
+    // Patch 85: cut by tools/strategy_cut.py from two testers' reports (STRATEGY_ROUTER.md 7f and 7g): per class, the strategies with the highest
+    // lower confidence bound of their success rate, tests and real use together. The comment on a line is what the reports showed on that class.
+    // Several lines are OLDER forms of lines the community list has since changed (-As, -At,r,s ...): they are kept exactly as they were proven.
+
+    /** The Wi-Fi preset, best first. */
     val WIFI: List<String> = listOf(
-        "-d1 -s1+s -d3+s -s6+s -d9+s -s12+s -d15+s -s20+s -d25+s -s30+s -d35+s -a1",
-        "-d1 -s1+s -d1+s -s3+s -d6+s -s12+s -d14+s -s20+s -d24+s -s30+s -a1"
+        "-d1 -s4 -d8 -s1+s -d5+s -s10+s -d20+s -a1", // tests 8/8, real 1/0, stall 0
+        "-d1 -s1+s -d1+s -s3+s -d6+s -s12+s -d14+s -s20+s -d24+s -s30+s -a1", // tests 3/3, real 8/1, stall 1
+        "-d1 -s1+s -d3+s -s6+s -d9+s -s12+s -d15+s -s20+s -d25+s -s30+s -d35+s -a1", // tests 5/5, real 7/1, stall 1
+        "-d1 -s1+s -s3+s -s6+s -s9+s -s12+s -s15+s -s20+s -s30+s -a1", // tests 6/6, real 0/0, stall 0
+        "-d1 -d3+s -s6+s -d6+s -s7+s -d8+s -s10+s -a1 -t12 -At,r,s,c -r3", // tests 4/4, real 0/0, stall 0
+        "-d1 -d3+s -s6+s -d9+s -s12+s -d15+s -s20+s -d25+s -s30+s -d35+s -r1+s -S -a1 -As -d1 -d3+s -s6+s -d9+s -s12+s -d15+s -s20+s -d25+s -s30+s -d35+s -S -a1", // tests 0/0, real 2/0, stall 0
+        "-d1 -s1+s -d2+s -s3+s -d6+s -s12+s -d14+s -s20+s -d24+s -s30+s -a1", // tests 2/2, real 1/0, stall 0
+        "-r5+s -s25+s -a1 -At,r,s,c -s50 -r5+s -s50+s -a1", // tests 4/4, real 0/0, stall 0
+        "-o1 -r-5+se -a1", // tests 6/6, real 0/0, stall 2
+        "-d1 -d3+s -s6+s -d9+s -s12+s -d15+s -s20+s -d25+s -s30+s -d35+s -r1+s -S -a1 -At,r,s,c -d1 -d3+s -s6+s -d9+s -s12+s -d15+s -s20+s -d25+s -s30+s -d35+s -S -a1" // tests 3/3, real 0/0, stall 0
     )
+
+    /** The mobile preset, best first. */
+    val MOBILE: List<String> = listOf(
+        "-d1 -s1+s -d2+s -s3+s -d6+s -s12+s -d14+s -s20+s -d24+s -s30+s -a1", // tests 1/1, real 4/0, stall 1
+        "-d1 -s1+s -d1+s -s3+s -d6+s -s12+s -d14+s -s20+s -d24+s -s30+s -a1", // tests 2/3, real 2/0, stall 0
+        "-o1 -r-5+se -a1 -At,r,s,c -d1 -n {sni} -Qr -f-1 -a1", // tests 4/4, real 1/0, stall 2
+        "-s4+s -r9+s -Qr -n {sni} -S -a1" // tests 3/3, real 0/0, stall 0
+    )
+
+    /** Every preset line of either class. */
+    val ALL: List<String> = (WIFI + MOBILE).distinct()
 
     /** Points added to the rating of a priority strategy when strategies are put in order (the shown rating is not changed). */
     const val BONUS = 10
 
     /** The strategies that lead [cls] by default. */
-    fun forClass(cls: NetClass): List<String> = if (cls == NetClass.WIFI) WIFI else emptyList()
+    fun forClass(cls: NetClass): List<String> = if (cls == NetClass.WIFI) WIFI else MOBILE
 
     /** [BONUS] for a strategy of [priority] that is not rated below [StrategyRating.ELIGIBLE] ([rating] null = unknown), else 0. */
     fun bonus(line: String, rating: Int?, priority: Collection<String>): Int =
         if (line in priority && (rating ?: StrategyRating.NEUTRAL) >= StrategyRating.ELIGIBLE) BONUS else 0
 
-    /** The strategies on offer with the Wi-Fi priority ones first; a priority line missing from [candidates] is added. */
-    fun withPriority(candidates: List<String>): List<String> = (WIFI + candidates).distinct()
+    /** The strategies on offer with the preset first (Wi-Fi's, then mobile's); a preset line missing from [candidates] is added. */
+    fun withPriority(candidates: List<String>): List<String> = (ALL + candidates).distinct()
+}
+
+/**
+ * Patch 84, recut in patch 85: strategies that are no longer offered. Each of these ten failed at least four tests in the two reports the lists
+ * come from (summed over both classes and both reports), never worked once and never carried real traffic. Less to test makes a refresh shorter.
+ * The first cut (patch 84, one report) excluded two lines that the second report showed working, so the rule is now: no success in ANY report.
+ *
+ * It is a one-way door: an excluded line is never offered, so it can never show new evidence. Re-cut with every new report (the tool lists
+ * "excluded line worked" conflicts). The preset is exempt ([filter]); a pin, a stored chain and the stored ratings are not touched.
+ */
+internal object StrategyDenylist {
+    val LINES: List<String> = listOf(
+        "-d1 -f-1 -t8", // 10 failed tests, no success
+        "-d1+s -s50+s -a1 -At,r,s,c -f20 -r2+s -a1 -At,r,s,c -d2 -s1+s -s5+s -s10+s -s15+s -s25+s -s35+s -s50+s -s60+s -a1", // 6 failed tests, no success
+        "-d1 -s1+s -r1+s -f-1 -t8 -a1", // 5 failed tests, no success
+        "-f-1 -Qr -a1 -At,r,s,c -r1+s -d8+s -a1", // 5 failed tests, no success
+        "-f-1 -t10 -Assl_err -f-1 -t5", // 5 failed tests, no success
+        "-o1 -r1+s -s1+s -d3+s -a1", // 5 failed tests, no success
+        "-n {sni} -f-1 -t8", // 5 failed tests, no success
+        "-d1 -Atorst -r1+s", // 4 failed tests, no success
+        "-d1 -f-1 -S", // 4 failed tests, no success
+        "-o2 -O4 -a1 -At,r,s,c -s5 -o1+s -r20+s -a1" // 4 failed tests, no success
+    )
+
+    private val set = LINES.toSet()
+
+    /** [candidates] without the excluded lines, except those in [keep] (the preset). */
+    fun filter(candidates: List<String>, keep: Collection<String> = StrategyPriority.ALL): List<String> =
+        candidates.filter { it !in set || it in keep }
 }

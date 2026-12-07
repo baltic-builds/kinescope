@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,13 +53,14 @@ fun SettingsScreen(onOpenLogs: () -> Unit) {
     var versions by remember { mutableStateOf<String?>(null) }
     var updating by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    PageColumn {
+        PageHeader(Str("nav_settings"))
         Section(Str("settings_bypass")) {
             SwitchRow(Str("settings_bypass_downloads"), bypassDownloads) { bypassDownloads = it; DesktopSettings.setBypassForDownloads(ctx, it) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { AppServices.bypass.startSearch(full = false) }, enabled = !search.running) { Text(Str("settings_check_quick")) }
-                OutlinedButton(onClick = { AppServices.bypass.startSearch(full = true) }, enabled = !search.running) { Text(Str("settings_check_full")) }
-                if (search.running) OutlinedButton(onClick = { AppServices.bypass.stopSearch() }) { Text(Str("home_stop_check")) }
+                SecondaryButton(onClick = { AppServices.bypass.startSearch(full = false) }, enabled = !search.running) { Text(Str("settings_check_quick")) }
+                SecondaryButton(onClick = { AppServices.bypass.startSearch(full = true) }, enabled = !search.running) { Text(Str("settings_check_full")) }
+                if (search.running) SecondaryButton(onClick = { AppServices.bypass.stopSearch() }) { Text(Str("home_stop_check")) }
             }
             if (search.text.isNotEmpty()) Text(search.text, style = MaterialTheme.typography.bodySmall)
         }
@@ -78,7 +78,7 @@ fun SettingsScreen(onOpenLogs: () -> Unit) {
 
         Section(Str("settings_downloads")) {
             Text(dir, style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick = {
+            SecondaryButton(onClick = {
                 pickFolder(File(dir))?.let { DesktopSettings.setDownloadDir(ctx, it); dir = it.path }
             }) { Text(Str("settings_choose_folder")) }
         }
@@ -122,7 +122,7 @@ fun SettingsScreen(onOpenLogs: () -> Unit) {
         Section(Str("settings_tools")) {
             Text(versions ?: Str("settings_tools_hint"), style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = {
+                SecondaryButton(onClick = {
                     updating = true
                     Thread {
                         val result = Tools.updateYtDlp()
@@ -130,7 +130,7 @@ fun SettingsScreen(onOpenLogs: () -> Unit) {
                         updating = false
                     }.start()
                 }, enabled = !updating) { Text(Str("settings_update_ytdlp")) }
-                OutlinedButton(onClick = onOpenLogs) { Text(Str("settings_logs")) }
+                SecondaryButton(onClick = onOpenLogs) { Text(Str("settings_logs")) }
             }
         }
     }

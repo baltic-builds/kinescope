@@ -1,24 +1,16 @@
 package com.kinescope.desktop.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.awt.Toolkit
@@ -27,53 +19,32 @@ import java.io.File
 import javax.swing.JFileChooser
 
 /**
- * A titled card; every screen is a column of these. Patch 81: the phone's card: the 28dp corner, the tonal `surfaceContainer` layer and
- * a hairline `outlineVariant` border, with the phone's inner spacing.
+ * A titled card; every screen is a column of these. Patch 83: the Fluent card (`FluentCard`: 8dp radius, a few percent of white over the
+ * backdrop, a hairline, 24dp inside), the title a 16sp SemiBold line.
  */
 @Composable
 fun Section(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-    ) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            content()
-        }
+    FluentCard(modifier) {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = Fluent.tokens.text)
+        content()
     }
 }
 
-/** Brand orange when on, neutral gray when off, in both themes: the phone's `KinescopeSwitch`. */
+/** The app's one toggle (patch 83: `FluentToggle`, 44x24, orange when on, gray when off). The name is kept so the screens read as before. */
 @Composable
 fun KinescopeSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: Boolean = true) {
-    val scheme = MaterialTheme.colorScheme
-    Switch(
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-        enabled = enabled,
-        colors = SwitchDefaults.colors(
-            checkedThumbColor = scheme.onPrimary,
-            checkedTrackColor = scheme.primary,
-            checkedBorderColor = scheme.primary,
-            uncheckedThumbColor = scheme.onSurfaceVariant,
-            uncheckedTrackColor = scheme.surfaceVariant,
-            uncheckedBorderColor = scheme.outline,
-            disabledCheckedThumbColor = scheme.onPrimary.copy(alpha = 0.60f),
-            disabledCheckedTrackColor = scheme.primary.copy(alpha = 0.50f),
-            disabledUncheckedThumbColor = scheme.onSurfaceVariant.copy(alpha = 0.65f),
-            disabledUncheckedTrackColor = scheme.surfaceVariant.copy(alpha = 0.65f)
-        )
-    )
+    FluentToggle(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
 }
 
-/** A button that opens a menu of [options] (label to value); [selected] is shown on the button. */
+/** A button that opens a menu of [options] (label to value); [selected] is shown on the button with a chevron. */
 @Composable
 fun <T> ChoiceButton(selected: String, options: List<Pair<String, T>>, onPick: (T) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     var open by remember { mutableStateOf(false) }
     Column(modifier) {
-        OutlinedButton(onClick = { open = true }, enabled = enabled) { Text(selected + "  ▾") }
+        SecondaryButton(onClick = { open = true }, enabled = enabled) {
+            Text(selected)
+            FluentGlyph(FluentIcon.CHEVRON_DOWN, tint = Fluent.tokens.textSecondary, size = 16.dp)
+        }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { (label, value) ->
                 DropdownMenuItem(text = { Text(label) }, onClick = { open = false; onPick(value) })

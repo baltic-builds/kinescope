@@ -434,8 +434,8 @@ object DpiStrategyStore {
      * the app show 76 strategies for a source of 60), so the app now mirrors the source: built-ins + the source's list.
      */
     fun candidates(context: Context): List<String> =
-        // Patch 59: the Wi-Fi priority strategies are always on offer, and first (they are on the community list already).
-        StrategyPriority.withPriority(mergeStrategyLists(DpiBuiltInStrategies.lines, bundled(context), downloaded(context)))
+        // Patch 59/84: the preset is always on offer, and first; the excluded strategies are not offered at all (the preset is exempt).
+        StrategyDenylist.filter(StrategyPriority.withPriority(mergeStrategyLists(DpiBuiltInStrategies.lines, bundled(context), downloaded(context))))
 
     /**
      * Patch 51: the names of the strategies on offer, in the language of the device (the rule is in [StrategyNames]).

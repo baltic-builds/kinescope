@@ -34,7 +34,8 @@ internal object StrategyShare {
 
     /** `net=wifi ok=12 fail=1 stall=0 rate=92% s=<the whole strategy>` */
     fun line(entry: LedgerEntry): String =
-        "net=${entry.net} ok=${ok(entry)} fail=${fail(entry)} stall=${stall(entry)} rate=${rate(entry)}% s=${entry.line}"
+        "net=${entry.net} ok=${ok(entry)} fail=${fail(entry)} stall=${stall(entry)} rate=${rate(entry)}%" +
+            (StrategyVerdict.listTag(entry.line)?.let { " tag=$it" } ?: "") + " s=${entry.line}"
 
     /** Wi-Fi first (the connection people mostly test on), then every other class by name. */
     private fun netRank(net: String): Int = if (net == "wifi") 0 else 1
@@ -51,7 +52,7 @@ internal object StrategyShare {
 
     const val LEGEND: String =
         "#legend net=connection class (wifi|mobile) ok=times it worked (tests and real use) fail=times it failed " +
-            "stall=weak failures (waited 7 s) rate=ok over everything it did s=the whole strategy; " +
+            "stall=weak failures (waited 7 s) rate=ok over everything it did tag=preset|excluded when the app's own lists hold the line s=the whole strategy; " +
             "good=worked and rate>=70% mixed=worked but less often bad=never worked"
 
     /** [header] (one line: build, system, language, time), the legend, a summary and the three groups. */

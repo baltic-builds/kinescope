@@ -19,7 +19,7 @@ object StrategyReports {
 
     /** One header line; never holds a user name, a path or an address. */
     fun header(tag: String, version: String, now: Long = System.currentTimeMillis()): String =
-        "$tag fmt=1 platform=windows app=$version os=windows/${osVersion()} dev=pc loc=${Locale.getDefault().language} at=${iso.format(Date(now))}"
+        "$tag fmt=2 platform=windows app=$version os=windows/${osVersion()} dev=pc loc=${Locale.getDefault().language} at=${iso.format(Date(now))}"
 
     private fun osVersion(): String = (System.getProperty("os.version") ?: "?").replace(' ', '_')
 

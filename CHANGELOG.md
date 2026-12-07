@@ -12,6 +12,42 @@ Patches are cumulative and applied in order (01, 02, 03, ...). See each
 patch's own `.py` script for the exact, idempotent, exact-match-guarded
 edits it makes.
 
+## Patch 85 -- Strategy lists recut from a second report; best/worst in the report; a cut tool
+
+- **Router.** `StrategyPriority` and `StrategyDenylist` were recut from BOTH reports summed (the second one: 201 strategies, 380 tests, 44 with a success, mobile tests passing). The preset is now ten Wi-Fi lines and four mobile lines; seven lines are new, three dropped. Patch 84's exclusion list contained two lines that the second report showed working (`-o1 -f-1 -r-5+se -a1`, `-d1`): the rule is now "no success in any report", and the list is replaced by the ten worst under it.
+- **Report (`fmt=2`).** `StrategyVerdict` (new, shared with Windows): a Wilson lower bound over weighted attempts. The long report gets a `#best` / `#worst` digest under the summary (five lines per class and kind), ` v=top` / ` v=out` on the rows that earn them and ` tag=preset` / ` tag=excluded` on rows and share lines; a cut-off paste keeps the digest. `tag=excluded` with `v=top` is a conflict.
+- **Tool.** `tools/strategy_cut.py` merges any number of reports (text or a `.docx` they were pasted into), prints the best and worst per class, the conflicts and the differences against the lists in `StrategyRouter.kt`, and Kotlin ready to paste; `tools/test_strategy_cut.py` (7 tests).
+- **Tests.** `StrategyVerdictTest` (9, also run by the Windows build), `StrategyPresetTest` and `StrategyPriorityTest` updated to 10/4/10, `StrategyLedgerTest` to the new report layout.
+- **Found.** Report 1's mobile network failed almost every test while report 2's passed: a mobile failure from one network proves nothing, which is why the lists are cut from summed reports and the first exclusion cut was wrong. Report 2 reached us cut off after 120 of 201 rows.
+
+Sandbox: the shared core compiled and the shared tests ran green with kotlinc and JUnit; the tool's tests ran with python3. Not run on a device.
+
+## Patch 84 -- Strategy preset, exclusion list, refreshed snapshot
+
+From one tester's strategy report (one Wi-Fi network, one mobile network; 7 strategies with any success, every mobile test failed).
+
+- **Preset.** `StrategyPriority` now holds seven Wi-Fi lines and three mobile lines, best first, each with evidence (real use or a passed test). Always on offer (four of the seven are no longer on upstream's list), tested first, +10 bonus while rated 50 or more, the untested starting chain of a fresh install. Evidence still beats it.
+- **Exclusion list.** `StrategyDenylist`: ten lines that failed every test on both classes and never carried real traffic are no longer offered; the preset is exempt; pins, chains and stored ratings are untouched.
+- **Snapshot.** The bundled list is upstream's current one (ByeByeDPI 6a722c9, 2026-11-24; about half of the lines changed): 59 distinct lines.
+- **Tests.** `StrategyPresetTest` (11 tests, also run by the Windows build); `StrategyPriorityTest` and `DpiBundledStrategiesTest` updated to the new design (counts 59 and 71, a seven-line preset).
+- **Found, not fixed.** All mobile tests failed while real use worked on three untested lines: the mobile test may be too strict (STRATEGY_ROUTER.md 7f). No new engine options: every upstream line already parses.
+
+Sandbox: the shared core compiled with kotlinc and the shared tests ran green (see the run counts in the hand-over message). Not run on a device.
+
+## Patch 83 -- Windows: the Fluent interface sprint
+
+Windows only; the phone app is untouched.
+
+- **Home.** One H1 ("YouTube Bypass") and one status row under it: a dot and one line (gray off, green pulsing active, yellow while a check or a start runs, red when nothing worked). The main card shows ONE action for the state, decided by the pure, tested `homeModel`: "Enable Route" when off, "Find a way and enable" when no strategy is known yet, "Watch YouTube" (icon and label, as wide as its content, at most 60% of the card) only while the route is up, and only Stop while a check or a start runs. When nothing worked, a friendly panel offers Try again, Copy report (the shared strategy report) and Logs. The route toggle is gone: it and the button were the same action. The strategy card is one line ("Veresk - stable - 120 ms - Change") that opens into the rated list with the automatic toggle; Refresh is an icon button with the tooltip "Recalculate strategy ratings". "How it works" is an accordion, closed on every start. The big heartbeat line is gone (the pulsing dot says the same).
+- **Components (`Fluent.kt`).** One toggle (44x24, radius 12, 16 knob inset 4, orange / gray, 180 ms, cubic-bezier(0.4, 0, 0.2, 1)); solid buttons (radius 8, 40 px, 44 px for the main action, hover +4% lightness in 100 ms, press scale 0.98, no gradient); a 2 px accent focus ring offset 2 px on every interactive piece; cards (radius 8, a white veil of 5% with a 8% hairline, 24 px inside, 16 px apart); a page column (32 px from the top and left, at most 760 px wide); the H1 (28 SemiBold), body 14, secondary 12; Segoe UI Variable when the machine has it (Segoe UI otherwise); one family of outline icons (`FluentIcons.kt`), also used by the navigation.
+- **Navigation.** A flat rail: 40 px icon slot, 12 sp label under it, orange icon on a pill when selected, no brown circle, and "+" the same size as the rest.
+- **Other tabs.** Queue, Library, Logs and Settings use the same cards, buttons, toggle, page column and H1.
+- **Colours.** The Windows palette is separate from the phone's schemes (`ThemeParityTest` still pins those); Material leftovers get the Fluent grays. White on #FF6B35 is 2.8:1, so the dark theme's button label is near-black (6.1:1); the light theme keeps the phone's #C74B12 and its hover goes 4% darker. `FluentSpecTest` (20 tests) checks the grid, the toggle geometry, every contrast pair and the Home states.
+- **Core.** `BypassManager.setUpAndEnable()`, `strategyRows()` (name, rating, handshake ms), `SearchState.failed`; a new attempt clears a stale failure. The setting "open a browser window" now means "when the route is enabled"; Watch YouTube always opens the window.
+- **Not done.** A real Mica backdrop (needs a native call and a transparent window; the window uses the solid colour Windows falls back to). The Segoe Fluent Icons font and the Fluent icon files are not used: the icons are drawn in code in their style.
+
+Sandbox: `FluentSpecTest` ran green under kotlinc and JUnit. The Compose code (`Fluent.kt`, `FluentIcons.kt`, `HomeScreen.kt`, `Common.kt`, `NavIcons.kt`, `Main.kt`, `Theme.kt`, the four other screens) was NOT compiled by Gradle and nothing was seen on a screen.
+
 ## Patch 82 -- Windows compile fixes found by the first Gradle run
 
 The first `./gradlew -p windows test` after patches 77-81 stopped at three compile errors, all in code written without a compiler: `Main.kt` lacked the `fillMaxWidth` import (used by the new navigation strip), and `DesktopLaunchUpdate.reason` was public while its return type `UpdateReason` is `internal` (made `internal`). Nothing else changed. Further errors may appear in later compiler phases; send the next log.

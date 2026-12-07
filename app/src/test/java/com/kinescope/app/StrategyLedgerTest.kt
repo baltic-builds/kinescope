@@ -122,12 +122,15 @@ class StrategyLedgerTest {
         assertEquals("#kinescope-strategies fmt=1 dev=test", lines[0])
         assertTrue(lines[1].startsWith("#legend "))
         assertEquals("#summary strategies=2 successful=1 tests=2 real_ok=1 real_bad=0 used=1h05m", lines[2])
+        // Patch 85: the digest sits under the summary, then the rows; the leader earned v=top.
+        assertEquals("#best net=wifi n=1 of 1", lines[3])
+        assertEquals("net=wifi lb=52 ok=2 fail=0 stall=0 s=-d1 -s1+s -a1", lines[4])
         assertEquals(
-            "net=wifi rate=100% test=1/1 real=1/0 stall=0 avg=100 best=100 last=100 used=1h05m first=d2 seen=d3 s=-d1 -s1+s -a1",
-            lines[3]
+            "net=wifi rate=100% test=1/1 real=1/0 stall=0 avg=100 best=100 last=100 used=1h05m first=d2 seen=d3 v=top s=-d1 -s1+s -a1",
+            lines[5]
         )
-        assertTrue(lines[4].startsWith("net=wifi rate=0% test=0/1 "))
-        assertTrue(lines[4].endsWith(" s=-f-1 -Qr"))
+        assertTrue(lines[6].startsWith("net=wifi rate=0% test=0/1 "))
+        assertTrue(lines[6].endsWith(" s=-f-1 -Qr"))
     }
 
     @Test

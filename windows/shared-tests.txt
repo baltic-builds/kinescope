@@ -44,11 +44,13 @@ StrategyLedgerTest.kt
 StrategyMemoryRobustnessTest.kt
 StrategyMemoryTest.kt
 StrategyNamesTest.kt
+StrategyPresetTest.kt
 StrategyPriorityTest.kt
 StrategyRankTest.kt
 StrategyRatingTest.kt
 StrategyRouterTest.kt
 StrategyShareTest.kt
+StrategyVerdictTest.kt
 TransportRecoveryTest.kt
 TunnelFlowTest.kt
 TunnelProofTest.kt

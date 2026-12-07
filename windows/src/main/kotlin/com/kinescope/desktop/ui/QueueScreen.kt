@@ -8,15 +8,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -53,7 +50,8 @@ fun QueueScreen() {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    PageColumn(scroll = false) {
+        PageHeader(Str("nav_queue"))
         Section(Str("queue_add_title")) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
@@ -63,8 +61,8 @@ fun QueueScreen() {
                     label = { Text(Str("queue_link_hint")) },
                     modifier = Modifier.weight(1f)
                 )
-                OutlinedButton(onClick = { link = clipboardText() }) { Text(Str("queue_paste")) }
-                Button(onClick = { add(link) }, enabled = link.isNotBlank()) { Text(Str("queue_add")) }
+                SecondaryButton(onClick = { link = clipboardText() }) { Text(Str("queue_paste")) }
+                PrimaryButton(onClick = { add(link) }, enabled = link.isNotBlank()) { Text(Str("queue_add")) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 qualityPresets.forEach { preset ->
@@ -90,7 +88,7 @@ fun QueueScreen() {
 @Composable
 private fun JobRow(job: DownloadJobStatus) {
     var formatMenu by remember { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth()) {
+    FluentCard(Modifier.fillMaxWidth(), padding = 0.dp) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(job.url, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
             Text("${job.qualityLabel} · ${job.progressText}", style = MaterialTheme.typography.bodySmall)
@@ -102,13 +100,13 @@ private fun JobRow(job: DownloadJobStatus) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (job.state) {
                     JobState.PAUSED, JobState.INTERRUPTED, JobState.FAILED ->
-                        TextButton(onClick = { AppServices.downloads.resume(job.id) }) { Text(Str("queue_resume")) }
+                        SubtleButton(onClick = { AppServices.downloads.resume(job.id) }) { Text(Str("queue_resume")) }
                     JobState.DONE -> Unit
-                    else -> TextButton(onClick = { AppServices.downloads.pause(job.id) }) { Text(Str("queue_pause")) }
+                    else -> SubtleButton(onClick = { AppServices.downloads.pause(job.id) }) { Text(Str("queue_pause")) }
                 }
-                TextButton(onClick = { AppServices.downloads.stop(job.id) }) { Text(Str("queue_stop")) }
+                SubtleButton(onClick = { AppServices.downloads.stop(job.id) }) { Text(Str("queue_stop")) }
                 Column {
-                    TextButton(onClick = { formatMenu = true }) { Text(Str("queue_format")) }
+                    SubtleButton(onClick = { formatMenu = true }) { Text(Str("queue_format")) }
                     androidx.compose.material3.DropdownMenu(expanded = formatMenu, onDismissRequest = { formatMenu = false }) {
                         qualityPresets.forEach { preset ->
                             androidx.compose.material3.DropdownMenuItem(

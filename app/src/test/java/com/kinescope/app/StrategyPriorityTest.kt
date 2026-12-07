@@ -17,34 +17,33 @@ class StrategyPriorityTest {
     private val b = StrategyPriority.WIFI[1]
 
     @Test
-    fun bothPriorityStrategiesAreAcceptedByTheStrictParser() {
-        assertEquals(2, StrategyPriority.WIFI.size)
-        for (line in StrategyPriority.WIFI) {
+    fun everyPresetStrategyIsAcceptedByTheStrictParser() {
+        assertEquals(10, StrategyPriority.WIFI.size)
+        for (line in StrategyPriority.ALL) {
             assertTrue("rejected: $line", DpiStrategyParser.parse(line) is DpiStrategyParser.Parsed.Ok)
         }
     }
 
     @Test
-    fun onlyTheWifiGroupHasPriorityStrategies() {
+    fun eachClassHasItsOwnPreset() {
         assertEquals(StrategyPriority.WIFI, StrategyPriority.forClass(NetClass.WIFI))
-        assertTrue(StrategyPriority.forClass(NetClass.MOBILE).isEmpty())
+        assertEquals(StrategyPriority.MOBILE, StrategyPriority.forClass(NetClass.MOBILE))
     }
 
     @Test
-    fun theyAreOnTheCommunityListAlreadySoTheTotalStaysSeventyTwo() {
+    fun thePresetIsOfferedFirstAndAddsOnlyWhatTheListLacks() {
         val bundled = DpiStrategyParser.parseList(asset.readText())
-        assertTrue(StrategyPriority.WIFI.all { it in bundled })
         val offered = StrategyPriority.withPriority(mergeStrategyLists(DpiBuiltInStrategies.lines, bundled, emptyList()))
-        assertEquals(72, offered.size)
-        assertEquals(StrategyPriority.WIFI, offered.take(2))
+        assertEquals((StrategyPriority.ALL + DpiBuiltInStrategies.lines + bundled).distinct().size, offered.size)
+        assertEquals(StrategyPriority.ALL, offered.take(StrategyPriority.ALL.size))
     }
 
     @Test
     fun aDownloadedListThatDroppedThemStillOffersThem() {
         val downloaded = listOf("-d1 -s3+s -a1", "-o3 -d7 -a1")
         val offered = StrategyPriority.withPriority(mergeStrategyLists(DpiBuiltInStrategies.lines, emptyList(), downloaded))
-        assertEquals(StrategyPriority.WIFI, offered.take(2))
-        assertEquals(DpiBuiltInStrategies.lines.size + downloaded.size + 2, offered.size)
+        assertEquals(StrategyPriority.ALL, offered.take(StrategyPriority.ALL.size))
+        assertEquals(DpiBuiltInStrategies.lines.size + downloaded.size + StrategyPriority.ALL.size, offered.size)
     }
 
     @Test

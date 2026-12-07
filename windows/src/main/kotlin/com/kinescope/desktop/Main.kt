@@ -57,6 +57,14 @@ import com.kinescope.desktop.ui.LogsScreen
 import com.kinescope.desktop.ui.QueueScreen
 import com.kinescope.desktop.ui.SettingsScreen
 import com.kinescope.desktop.ui.UiState
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.Role
+import com.kinescope.desktop.ui.Fluent
+import com.kinescope.desktop.ui.fluentFocusRing
 import com.kinescope.desktop.ui.clipboardText
 import kotlin.system.exitProcess
 
@@ -140,12 +148,13 @@ private fun AppRoot() {
         val queued = text.isNotBlank() && AppServices.downloads.enqueue(text) is com.kinescope.desktop.core.EnqueueResult.Added
         if (!queued) screen = Screen.QUEUE
     }
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    // Patch 83: the window sits on the Fluent backdrop (the solid colour Windows 11 falls back to; a real Mica layer is open work).
+    Surface(Modifier.fillMaxSize(), color = Fluent.tokens.backdrop) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth >= 720.dp
             val body: @Composable () -> Unit = {
                 when (screen) {
-                    Screen.HOME -> HomeScreen()
+                    Screen.HOME -> HomeScreen(onOpenLogs = { screen = Screen.LOGS })
                     Screen.QUEUE -> QueueScreen()
                     Screen.LIBRARY -> LibraryScreen()
                     Screen.SETTINGS -> SettingsScreen(onOpenLogs = { screen = Screen.LOGS })
@@ -153,19 +162,17 @@ private fun AppRoot() {
                 }
             }
             if (wide) {
-                Row(Modifier.fillMaxSize().padding(12.dp)) {
-                    NavStrip(vertical = true) {
-                        items.forEach { item -> NavButton(item, selected == item.target, 56.dp, showLabel = true) { item.target?.let { screen = it } ?: add() } }
+                Row(Modifier.fillMaxSize()) {
+                    NavRail {
+                        items.forEach { item -> NavItemView(item, selected == item.target) { item.target?.let { screen = it } ?: add() } }
                     }
-                    Spacer(Modifier.width(12.dp))
                     Box(Modifier.weight(1f).fillMaxSize()) { body() }
                 }
             } else {
-                Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Column(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f).fillMaxWidth()) { body() }
-                    Spacer(Modifier.height(8.dp))
-                    NavStrip(vertical = false) {
-                        items.forEach { item -> NavButton(item, selected == item.target, 48.dp, showLabel = false) { item.target?.let { screen = it } ?: add() } }
+                    NavBar {
+                        items.forEach { item -> NavItemView(item, selected == item.target) { item.target?.let { screen = it } ?: add() } }
                     }
                 }
             }
@@ -173,54 +180,54 @@ private fun AppRoot() {
     }
 }
 
-/** The floating strip both layouts stand on: the phone's `GlassStrip` (border, 28dp shape, tint). */
+/** The flat rail of a wide window: items stacked from the top, 4dp apart. */
 @Composable
-private fun NavStrip(vertical: Boolean, content: @Composable () -> Unit) {
-    Surface(
-        modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.36f), MaterialTheme.shapes.extraLarge),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-        tonalElevation = 3.dp,
-        shadowElevation = 5.dp
-    ) {
-        if (vertical) {
-            Column(Modifier.width(84.dp).padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
-        } else {
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) { content() }
-        }
-    }
+private fun NavRail(content: @Composable () -> Unit) {
+    Column(
+        Modifier.width(88.dp).fillMaxHeight().padding(top = 16.dp, bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) { content() }
 }
 
-/** A round button with a 24dp icon (the phone's `NavButton`); the Add button is the accent one; the rail also shows the label. */
+/** The strip of a narrow window, below the content. */
 @Composable
-private fun NavButton(item: NavItem, selected: Boolean, size: Dp, showLabel: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val primary = item.target == null
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun NavBar(content: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) { content() }
+}
+
+/**
+ * One navigation item, the same size for all five (the Add button included): a 40dp-high slot with a 24dp icon, the 12sp label under it.
+ * Selected: the icon turns orange on a pill. Keyboard focus draws the 2dp ring around the whole item.
+ */
+@Composable
+private fun NavItemView(item: NavItem, selected: Boolean, onClick: () -> Unit) {
+    val t = Fluent.tokens
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(8.dp)
+    Column(
+        Modifier.width(72.dp)
+            .fluentFocusRing(source, 8.dp)
+            .clip(shape)
+            .hoverable(source)
+            .clickable(interactionSource = source, indication = null, role = Role.Tab, onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
         Box(
-            modifier = Modifier
-                .size(size)
-                .clip(CircleShape)
-                .background(
-                    when {
-                        primary -> colors.primary.copy(alpha = 0.96f)
-                        selected -> colors.primaryContainer.copy(alpha = 0.78f)
-                        else -> Color.Transparent
-                    }
-                )
-                .clickable(onClick = onClick),
+            Modifier.size(width = 56.dp, height = 40.dp).clip(RoundedCornerShape(20.dp))
+                .background(if (selected) t.navPill else if (hovered) t.controlFill else Color.Transparent),
             contentAlignment = Alignment.Center
         ) {
-            NavGlyph(item.icon, tint = if (primary) colors.onPrimary else colors.onSurface, size = 24.dp)
+            NavGlyph(item.icon, tint = if (selected) t.accent else t.text, size = 24.dp)
         }
-        if (showLabel) {
-            Text(
-                item.label,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (selected) colors.onSurface else colors.onSurfaceVariant,
-                maxLines = 1,
-                modifier = Modifier.padding(horizontal = 4.dp)
-            )
-        }
+        Text(
+            item.label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) t.text else t.textSecondary,
+            maxLines = 1
+        )
     }
 }

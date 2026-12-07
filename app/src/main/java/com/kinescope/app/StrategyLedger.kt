@@ -212,13 +212,51 @@ internal object StrategyLedger {
             .map { e ->
                 "net=${e.net} rate=${e.ratePercent}% test=${e.testOk}/${e.tests} real=${e.realOk}/${e.realBad} stall=${e.softBad} " +
                     "avg=${e.avgScore} best=${e.bestScore} last=${e.lastScore} used=${duration(e.usedMs)} " +
-                    "first=${dateOf(e.firstAt)} seen=${dateOf(e.lastUsedAt)} s=${e.line}"
+                    "first=${dateOf(e.firstAt)} seen=${dateOf(e.lastUsedAt)}${StrategyVerdict.marks(e)} s=${e.line}"
             }
+
+    /** Patch 85: one digest line, `net=wifi lb=79 ok=9 fail=0 stall=0 tag=preset s=<the whole strategy>`. */
+    fun digestLine(e: LedgerEntry): String =
+        "net=${e.net} lb=${StrategyVerdict.lowerPercent(e)} ok=${e.successes} fail=${StrategyVerdict.fails(e)} stall=${e.softBad}" +
+            (StrategyVerdict.listTag(e.line)?.let { " tag=$it" } ?: "") + " s=${e.line}"
+
+    /**
+     * Patch 85: the best and the worst of every class at the top of the report, so that they survive a paste that is cut short (the rows are
+     * best first, so a cut loses the worst ones). `#best net=wifi n=5 of 12` then up to [StrategyVerdict.DIGEST_SIZE] lines: the highest lower
+     * bound first; `#worst`: the most failures first. Wi-Fi first, then every other class by name.
+     */
+    fun digest(ledger: Map<String, LedgerEntry>): List<String> {
+        val entries = ledger.values
+        val lines = mutableListOf<String>()
+        for (net in entries.map { it.net }.distinct().sortedWith(compareBy({ if (it == "wifi") 0 else 1 }, { it }))) {
+            val own = entries.filter { it.net == net }
+            val top = own.filter { StrategyVerdict.of(it) == Verdict.TOP }
+            val out = own.filter { StrategyVerdict.of(it) == Verdict.OUT }
+            val best = top.sortedWith(
+                compareByDescending<LedgerEntry> { StrategyVerdict.lowerBound(it) }.thenByDescending { it.successes }.thenBy { it.line }
+            ).take(StrategyVerdict.DIGEST_SIZE)
+            val worst = out.sortedWith(
+                compareByDescending<LedgerEntry> { StrategyVerdict.fails(it) }.thenByDescending { it.softBad }.thenBy { it.line }
+            ).take(StrategyVerdict.DIGEST_SIZE)
+            if (best.isNotEmpty()) {
+                lines += "#best net=$net n=${best.size} of ${top.size}"
+                best.forEach { lines += digestLine(it) }
+            }
+            if (worst.isNotEmpty()) {
+                lines += "#worst net=$net n=${worst.size} of ${out.size}"
+                worst.forEach { lines += digestLine(it) }
+            }
+        }
+        return lines
+    }
 
     const val LEGEND: String =
         "#legend net=connection class (wifi|mobile) rate=successes/attempts test=worked/tests real=ok/failed in real use " +
             "stall=weak failures (the app waited 7 s) avg=mean test score, a failed test counts 0 best/last=test scores " +
-            "used=time the tunnel ran on it first/seen=first and latest day s=the whole strategy"
+            "used=time the tunnel ran on it first/seen=first and latest day " +
+            "v=top (enough successes and a high lower bound) or out (never worked, 3+ failures) " +
+            "tag=preset|excluded when the app's own lists hold the line lb=lower confidence bound of the success rate, % " +
+            "(a real use counts twice, a stall half a failure) #best/#worst=the digest, up to 5 per class s=the whole strategy"
 
     /** The whole text: [header], the legend, a summary line and [rows]. */
     fun report(header: String, ledger: Map<String, LedgerEntry>, dateOf: (Long) -> String): String {
@@ -233,6 +271,7 @@ internal object StrategyLedger {
             if (entries.isEmpty()) {
                 append("#empty no strategy has been tested or used on this device yet\n")
             } else {
+                digest(ledger).forEach { append(it).append('\n') }
                 rows(ledger, dateOf).forEach { append(it).append('\n') }
             }
         }

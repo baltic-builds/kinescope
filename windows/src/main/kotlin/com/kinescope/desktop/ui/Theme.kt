@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -189,10 +190,15 @@ private val KinescopeTypography = baseTypography.copy(
 @Composable
 fun KinescopeTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
-    CompositionLocalProvider(LocalKinescopeExtendedColors provides if (dark) DarkExtendedColors else LightExtendedColors) {
+    // Patch 83: the Windows app wears the Fluent grays and the brand orange on top of the phone's schemes (which ThemeParityTest still pins).
+    val fluent = if (dark) FluentDarkTokens else FluentLightTokens
+    CompositionLocalProvider(
+        LocalKinescopeExtendedColors provides if (dark) DarkExtendedColors else LightExtendedColors,
+        LocalFluentTokens provides fluent
+    ) {
         MaterialTheme(
-            colorScheme = if (dark) DarkColors else LightColors,
-            typography = KinescopeTypography,
+            colorScheme = fluentColorScheme(if (dark) DarkColors else LightColors, fluent),
+            typography = remember { fluentTypography(KinescopeTypography) },
             shapes = KinescopeShapes,
             content = content
         )

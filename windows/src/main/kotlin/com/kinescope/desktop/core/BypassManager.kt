@@ -7,6 +7,7 @@ import com.kinescope.app.DpiBypass
 import com.kinescope.app.DpiEngine
 import com.kinescope.app.DpiEngineSession
 import com.kinescope.app.DpiPrefs
+import com.kinescope.app.DpiResultsStore
 import com.kinescope.app.DpiStrategyParser
 import com.kinescope.app.DpiStrategyStore
 import com.kinescope.app.NetClassWatcher
@@ -22,8 +23,20 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-/** What the strategy check shows on screen. [text] is already in the user's language. */
-data class SearchState(val running: Boolean = false, val text: String = "", val fraction: Float? = null, val finished: Boolean = false)
+/**
+ * What the strategy check shows on screen. [text] is already in the user's language. Patch 83: [failed] is true when the check ended
+ * with nothing usable (no route to the hosts, no strategy, a crash): Home then shows its "all strategies failed" screen.
+ */
+data class SearchState(
+    val running: Boolean = false,
+    val text: String = "",
+    val fraction: Float? = null,
+    val finished: Boolean = false,
+    val failed: Boolean = false
+)
+
+/** Patch 83: one strategy of the router's chain as Home lists it: its flower name, its 0-100 rating and the handshake time of its last test. */
+data class StrategyRow(val line: String, val name: String, val rating: Int?, val handshakeMs: Int?)
 
 /**
  * The bypass of the Windows app: the strategy check (the same shared search, ranking and router as on the phone) and the YouTube
@@ -139,7 +152,7 @@ class BypassManager(private val context: Context, private val downloads: Downloa
         if (!searching.compareAndSet(false, true)) return
         stopSearch.set(false)
         searchMutable.value = SearchState(running = true, text = Str("bypass_search_starting"))
-        Thread({ runRandom(updateFirst) }, "strategy-refresh").apply { isDaemon = true }.start()
+        Thread({ runRandom(updateFirst); startRouteIfAsked() }, "strategy-refresh").apply { isDaemon = true }.start()
     }
 
     private fun runRandom(updateFirst: Boolean) {
@@ -196,7 +209,38 @@ class BypassManager(private val context: Context, private val downloads: Downloa
     }
 
     private fun finish(text: String) {
-        searchMutable.value = SearchState(running = false, text = text, finished = true)
+        // A check that found nothing usable (no route to the hosts, no strategy, a crash) is what Home calls "all strategies failed".
+        val failed = text == Str("bypass_search_none") || text == Str("bypass_search_no_route") || text == Str("bypass_operation_failed")
+        searchMutable.value = SearchState(running = false, text = text, finished = true, failed = failed)
+    }
+
+    private val enableAfterSearch = AtomicBoolean(false)
+
+    /**
+     * Patch 83: Home's "Find a way and enable" (and "Try again"): the refresh check, and when it leaves a strategy in the chain the
+     * route comes up by itself (the browser window opens only when the setting asks for it, as with "Enable Route").
+     */
+    fun setUpAndEnable() {
+        enableAfterSearch.set(true)
+        startRefresh()
+    }
+
+    private fun startRouteIfAsked() {
+        if (!enableAfterSearch.getAndSet(false)) return
+        if (stopSearch.get() || isRouteActive()) return
+        if (DpiStrategyStore.chain(context, NetClassWatcher.current(context)).isEmpty()) return // Home says why: the check found nothing
+        watchYouTube()
+    }
+
+    /** Patch 83: the chain with ratings and test latency, best first, for the strategy card. */
+    fun strategyRows(): List<StrategyRow> {
+        val cls = NetClassWatcher.current(context)
+        val book = DpiStrategyStore.names(context)
+        val ratings = DpiPrefs.ratings(context, cls)
+        val tests = DpiResultsStore.load(context, cls)
+        return DpiStrategyStore.chain(context, cls).map { line ->
+            StrategyRow(line, book.nameOf(line), ratings[line], tests[line]?.handshakeMs?.takeIf { it > 0 })
+        }
     }
 
     // ---- strategy choice -----------------------------------------------------------------------------------------
@@ -248,6 +292,8 @@ class BypassManager(private val context: Context, private val downloads: Downloa
     @Synchronized
     fun startRoute(): Boolean {
         if (isRouteActive()) return true
+        // A new attempt wipes the verdict of the last check, so a stale "failed" cannot come back when the route is later turned off.
+        if (searchMutable.value.failed) searchMutable.value = searchMutable.value.copy(failed = false)
         BypassVpnController.update { it.copy(starting = true, errorKey = null) }
         routeStop.set(false)
         val ok = bringUpOnChain(null)
