@@ -12,6 +12,10 @@ Patches are cumulative and applied in order (01, 02, 03, ...). See each
 patch's own `.py` script for the exact, idempotent, exact-match-guarded
 edits it makes.
 
+## Patch 86 -- HANDOFF.md names StrategyVerdict.kt
+
+Patch 85 added `StrategyVerdict.kt` without listing it in the HANDOFF.md file map, and `DocumentationTest.theHandoffFileMapNamesEverySourceFile` failed on the CI runner. The map names it now. Lesson: a new file under `app/src/main/java` needs its HANDOFF.md line in the same patch, and the app's unit tests (`testDebugUnitTest`), not only `assembleDebug`, are the check before pushing.
+
 ## Patch 85 -- Strategy lists recut from a second report; best/worst in the report; a cut tool
 
 - **Router.** `StrategyPriority` and `StrategyDenylist` were recut from BOTH reports summed (the second one: 201 strategies, 380 tests, 44 with a success, mobile tests passing). The preset is now ten Wi-Fi lines and four mobile lines; seven lines are new, three dropped. Patch 84's exclusion list contained two lines that the second report showed working (`-o1 -f-1 -r-5+se -a1`, `-d1`): the rule is now "no success in any report", and the list is replaced by the ten worst under it.
