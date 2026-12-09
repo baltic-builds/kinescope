@@ -34,7 +34,8 @@ class StrategyMemoryRobustnessTest {
         val memory = StrategyMemory.record(emptyMap(), "a", StrategyOutcome.REAL_OK, t0)
         val far = t0 + 36_500L * day
         assertEquals(StrategyMemory.NEUTRAL, StrategyMemory.score(memory["a"], far), 1e-9)
-        assertEquals(StrategyRating.NEUTRAL, StrategyRating.rate(null, memory["a"], far))
+        // Patch 91: evidence that has faded away is no longer a reason to offer the strategy.
+        assertTrue(StrategyRating.rate(null, memory["a"], far)!! < StrategyRating.ELIGIBLE)
         val next = StrategyMemory.record(memory, "b", StrategyOutcome.REAL_OK, far)
         assertFalse("a" in next)
         assertTrue("b" in next)

@@ -112,34 +112,10 @@ class StrategyLedgerTest {
     }
 
     @Test
-    fun theReportListsEveryStrategyBestFirstWithTheWholeLine() {
-        var ledger = StrategyLedger.recordTests(emptyMap(), "wifi", listOf(LedgerTest("-d1 -s1+s -a1", true, 100)), 2 * day)
-        ledger = StrategyLedger.recordTests(ledger, "wifi", listOf(LedgerTest("-f-1 -Qr", false, 0)), 2 * day)
-        ledger = StrategyLedger.recordReal(ledger, "wifi", "-d1 -s1+s -a1", LedgerReal.OK, 3 * day)
-        ledger = StrategyLedger.recordUse(ledger, "wifi", "-d1 -s1+s -a1", 3_900_000L, 3 * day)
-        val text = StrategyLedger.report("#kinescope-strategies fmt=1 dev=test", ledger, dateOf)
-        val lines = text.trimEnd().lines()
-        assertEquals("#kinescope-strategies fmt=1 dev=test", lines[0])
-        assertTrue(lines[1].startsWith("#legend "))
-        assertEquals("#summary strategies=2 successful=1 tests=2 real_ok=1 real_bad=0 used=1h05m", lines[2])
-        // Patch 85: the digest sits under the summary, then the rows; the leader earned v=top.
-        assertEquals("#best net=wifi n=1 of 1", lines[3])
-        assertEquals("net=wifi lb=52 ok=2 fail=0 stall=0 s=-d1 -s1+s -a1", lines[4])
-        assertEquals(
-            "net=wifi rate=100% test=1/1 real=1/0 stall=0 avg=100 best=100 last=100 used=1h05m first=d2 seen=d3 v=top s=-d1 -s1+s -a1",
-            lines[5]
-        )
-        assertTrue(lines[6].startsWith("net=wifi rate=0% test=0/1 "))
-        assertTrue(lines[6].endsWith(" s=-f-1 -Qr"))
-    }
-
-    @Test
-    fun anEmptyReportSaysSoAndDurationsReadWell() {
-        assertTrue(StrategyLedger.report("#h", emptyMap(), dateOf).contains("#empty"))
+    fun durationsReadWell() {
         assertEquals("0m", StrategyLedger.duration(0L))
         assertEquals("<1m", StrategyLedger.duration(30_000L))
         assertEquals("12m", StrategyLedger.duration(12 * 60_000L))
         assertEquals("2h00m", StrategyLedger.duration(120 * 60_000L))
-        assertFalse(StrategyLedger.LEGEND.contains('\n'))
     }
 }

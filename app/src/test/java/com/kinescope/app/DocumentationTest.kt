@@ -35,4 +35,27 @@ class DocumentationTest {
         assertTrue(en.isNotEmpty())
         assertEquals("only in English: ${en - ru}; only in Russian: ${ru - en}", en, ru)
     }
+
+    /**
+     * Patch 89: the person never reads the names of the parts underneath ("yt-dlp", "bypass", "DPI", "tunnel"); the texts say "the download
+     * tool", "the access service" and "the connection". The legal sentence about DRM is the one place that uses the verb in its own meaning.
+     */
+    @Test
+    fun userFacingTextHasNoTechnicalPartNames() {
+        val root = repoRoot()
+        val banned = Regex("yt-dlp|ytdlp|\\bdpi\\b|byedpi|bypass|обход|тоннел|туннел|tunnel", RegexOption.IGNORE_CASE)
+        val allowed = setOf("personal_use_notice")
+        val files = listOf(
+            "app/src/main/res/values/strings.xml", "app/src/main/res/values-ru/strings.xml",
+            "windows/src/main/resources/desktop-res/values/strings.xml", "windows/src/main/resources/desktop-res/values-ru/strings.xml"
+        )
+        val offenders = files.flatMap { path ->
+            Regex("<string\\s+name=\"([^\"]+)\"[^>]*>(.*?)</string>", RegexOption.DOT_MATCHES_ALL)
+                .findAll(File(root, path).readText())
+                .filter { it.groupValues[1] !in allowed && banned.containsMatchIn(it.groupValues[2]) }
+                .map { "$path:${it.groupValues[1]}" }
+                .toList()
+        }
+        assertTrue("technical names in user-facing text: $offenders", offenders.isEmpty())
+    }
 }

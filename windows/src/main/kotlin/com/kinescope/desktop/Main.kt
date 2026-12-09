@@ -43,6 +43,10 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
+import com.kinescope.desktop.core.CrashGuard
+import com.kinescope.desktop.core.InstanceSignal
+import com.kinescope.desktop.core.StartupLog
+import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.DpSize
 import com.kinescope.desktop.core.AppServices
 import com.kinescope.desktop.core.DesktopSettings
@@ -71,16 +75,58 @@ import kotlin.system.exitProcess
 private enum class Screen { HOME, QUEUE, LIBRARY, SETTINGS, LOGS }
 
 fun main(args: Array<String>) {
-    if (!AppServices.acquireSingleInstance()) exitProcess(0)
     val version = System.getProperty("kinescope.version") ?: "0.0.0"
-    AppServices.init(version)
-    UiState.zoomPercent = DesktopSettings.zoomPercent(AppServices.context)
+    // Patch 87: a launch is never silent. Every uncaught error is written to crash.log and a fatal one gets a window; a second launch
+    // asks the running copy to show itself and says so when it does not answer.
+    CrashGuard.install(version)
+    StartupLog.begin()
+    StartupLog.note("start v=$version args=${args.joinToString(" ")}")
+    try {
+        if (!AppServices.acquireSingleInstance()) {
+            StartupLog.note("another copy is running")
+            if (!InstanceSignal.ask()) CrashGuard.message(CrashGuard.alreadyRunningText(), error = false, wait = true)
+            exitProcess(0)
+        }
+        AppServices.init(version)
+        UiState.zoomPercent = DesktopSettings.zoomPercent(AppServices.context)
+        runWindow(args, version)
+    } catch (t: Throwable) {
+        CrashGuard.fatal(version, "main", t)
+        exitProcess(1)
+    }
+}
+
+private fun runWindow(args: Array<String>, version: String) {
     val startMinimized = args.contains("--minimized")
+    // Patch 87: `--smoke` (used by the release workflow) opens the window, writes smoke.ok when the first frame is up and exits.
+    val smoke = args.contains("--smoke")
 
     application {
         var visible by remember { mutableStateOf(!startMinimized) }
+        var shown by remember { mutableStateOf(false) }
         val trayState = rememberTrayState()
         val windowState = rememberWindowState(size = DpSize(1000.dp, 720.dp))
+
+        // A second launch asks this copy to come to the front (see InstanceSignal).
+        LaunchedEffect(Unit) {
+            while (true) {
+                delay(500)
+                if (InstanceSignal.take()) {
+                    visible = true
+                    windowState.isMinimized = false
+                }
+            }
+        }
+        LaunchedEffect(shown) {
+            if (!shown) return@LaunchedEffect
+            StartupLog.note("window shown")
+            if (smoke) {
+                delay(1_500)
+                runCatching { java.io.File(com.kinescope.desktop.platform.AppDirs.root, "smoke.ok").writeText(version) }
+                AppServices.shutdown()
+                exitApplication()
+            }
+        }
 
         LaunchedEffect(Unit) {
             AppServices.notifier = { title, text ->
@@ -116,6 +162,7 @@ fun main(args: Array<String>) {
             title = "Kinescope",
             icon = KinescopeIcon
         ) {
+            LaunchedEffect(Unit) { shown = true }
             key(UiState.languageVersion) {
                 // Patch 81: the interface zoom (Settings -> Application, 70..130%): every dp and sp is scaled by one factor.
                 val base = LocalDensity.current

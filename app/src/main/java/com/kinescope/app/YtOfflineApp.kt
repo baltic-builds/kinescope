@@ -28,6 +28,12 @@ class YtOfflineApp : Application() {
         // Patch 51: a fresh install, an update or the same build (see AppUpdate). Patch 55: an install and an update both refresh
         // yt-dlp below; the strategies are checked by MainActivity (the community list is refreshed just before that check).
         val launch = AppUpdate.onProcessStart(this)
+        // Patch 88: a new version of the app puts the whole bundled strategy list on offer at once (a list stored by an older build is dropped;
+        // the update below downloads the current one) and starts the strategy record again. Small preference files, so done here, before
+        // the first screen reads the list.
+        val versionKey = DpiSearchService.appVersionCode(this).toString()
+        DpiStrategyStore.adoptVersion(this, versionKey)
+        DpiLedgerStore.resetIfNewVersion(this, versionKey)
 
         appScope.launch {
             AppUpdate.logKeptKnowledge(this@YtOfflineApp, launch)

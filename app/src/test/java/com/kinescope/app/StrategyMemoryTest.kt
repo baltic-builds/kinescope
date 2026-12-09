@@ -23,24 +23,26 @@ class StrategyMemoryTest {
     fun realSuccessesRaiseTheScoreAndFailuresLowerIt() {
         var memory = record(emptyMap(), "a", StrategyOutcome.REAL_OK)
         assertEquals(2.0 / 3.0, StrategyMemory.score(memory["a"], t0), 1e-9)
-        memory = record(memory, "a", StrategyOutcome.REAL_OK)
-        assertEquals(0.75, StrategyMemory.score(memory["a"], t0), 1e-9)
+        // Patch 91: a second success counts once it is 30 minutes after the last counted one.
+        val later = t0 + StrategyMemory.OK_WINDOW_MS
+        memory = record(memory, "a", StrategyOutcome.REAL_OK, later)
+        assertEquals(0.75, StrategyMemory.score(memory["a"], later), 1e-3)
+        memory = record(memory, "a", StrategyOutcome.REAL_BAD, later)
+        assertEquals(0.6, StrategyMemory.score(memory["a"], later), 1e-3)
+    }
+
+    @Test
+    fun oneFailureCancelsOneSuccessInTheEvidenceItsCostIsInTheRanking() {
+        var memory = record(emptyMap(), "a", StrategyOutcome.REAL_OK)
         memory = record(memory, "a", StrategyOutcome.REAL_BAD)
         assertEquals(0.5, StrategyMemory.score(memory["a"], t0), 1e-9)
     }
 
     @Test
-    fun oneFailureOutweighsOneSuccess() {
-        var memory = record(emptyMap(), "a", StrategyOutcome.REAL_OK)
-        memory = record(memory, "a", StrategyOutcome.REAL_BAD)
-        assertEquals(0.4, StrategyMemory.score(memory["a"], t0), 1e-9)
-    }
-
-    @Test
-    fun evidenceHalvesEveryWeek() {
+    fun evidenceHalvesEveryHalfLife() {
         val memory = record(emptyMap(), "a", StrategyOutcome.REAL_OK)
         // one success faded to half a success: (0.5 + 1) / (0.5 + 2)
-        assertEquals(0.6, StrategyMemory.score(memory["a"], t0 + 7 * day), 1e-9)
+        assertEquals(0.6, StrategyMemory.score(memory["a"], t0 + 8 * day), 1e-9)
         assertTrue(StrategyMemory.score(memory["a"], t0 + 70 * day) < 0.5 + 0.001)
     }
 

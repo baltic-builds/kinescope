@@ -155,3 +155,26 @@ internal fun heartbeatSample(t: Float): Float {
         bump(0.44f, 0.012f, -0.32f) +
         bump(0.66f, 0.05f, 0.26f)
 }
+
+/** Patch 90: how the big round button on Home looks: ready to be pressed, busy (a ring turns round it), on, or failed. */
+internal enum class DashPower { IDLE, BUSY, ON, FAILED }
+
+/** Patch 90: what a tap on the big round button does. */
+internal enum class DashTap { START_CHECK, STOP_CHECK, OPEN_APP, STOP_TUNNEL }
+
+internal data class DashPowerState(val look: DashPower, val tap: DashTap, val enabled: Boolean)
+
+/**
+ * Patch 90: the one round button of the Home card, one meaning per state: it checks the ways while nothing is set up, stops a running
+ * check, starts YouTube access and opens the chosen app (the same action as "Watch YouTube" below it), and turns access off while it
+ * is on or starting. A failed start or a connection that sends but gets no answer shows red.
+ */
+internal fun dashPower(model: BypassDashboardModel, tunnelError: Boolean): DashPowerState = when {
+    model.headline == DashHeadline.CHECKING -> DashPowerState(DashPower.BUSY, DashTap.STOP_CHECK, true)
+    model.headline == DashHeadline.SETUP -> DashPowerState(DashPower.IDLE, DashTap.START_CHECK, model.checkEnabled)
+    model.tunnel == DashTunnelState.STARTING -> DashPowerState(DashPower.BUSY, DashTap.STOP_TUNNEL, true)
+    model.tunnel == DashTunnelState.ON -> DashPowerState(DashPower.ON, DashTap.STOP_TUNNEL, true)
+    model.tunnel == DashTunnelState.NO_ANSWER -> DashPowerState(DashPower.FAILED, DashTap.STOP_TUNNEL, true)
+    tunnelError -> DashPowerState(DashPower.FAILED, DashTap.OPEN_APP, model.openEnabled)
+    else -> DashPowerState(DashPower.IDLE, DashTap.OPEN_APP, model.openEnabled)
+}

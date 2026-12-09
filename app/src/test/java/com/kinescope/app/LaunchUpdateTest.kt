@@ -19,6 +19,17 @@ class LaunchUpdateTest {
     }
 
     @Test
+    fun aNewVersionUpdatesOnAKnownNetworkOnceAndNotWithinTheRetryGap() {
+        assertEquals(UpdateReason.NONE, LaunchUpdatePolicy.decide(listOf(home), home, 0L, now))
+        assertEquals(UpdateReason.NEW_VERSION, LaunchUpdatePolicy.decide(listOf(home), home, 0L, now, newVersion = true))
+        // The attempt that just started is not started again at once; no connection means nothing to do.
+        assertEquals(UpdateReason.NONE, LaunchUpdatePolicy.decide(listOf(home), home, now - 1_000L, now, newVersion = true))
+        assertEquals(UpdateReason.NONE, LaunchUpdatePolicy.decide(listOf(home), null, 0L, now, newVersion = true))
+        // A fresh install is a first launch, new version or not.
+        assertEquals(UpdateReason.FIRST_LAUNCH, LaunchUpdatePolicy.decide(emptyList(), home, 0L, now, newVersion = true))
+    }
+
+    @Test
     fun theFirstLaunchOnMobileDataUpdates() {
         assertEquals(UpdateReason.FIRST_LAUNCH, LaunchUpdatePolicy.decide(emptyList(), NetworkKey.MOBILE, 0L, now))
         // Later, with Wi-Fi known, the first time on mobile data is a new network.

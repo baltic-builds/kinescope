@@ -69,7 +69,7 @@ private fun LogPanel() {
 @Composable
 private fun StrategiesPanel() {
     val version = System.getProperty("kinescope.version") ?: "0.0.0"
-    var share by remember { mutableStateOf(StrategyReports.share(AppServices.context, version)) }
+    var share by remember { mutableStateOf(StrategyReports.record(AppServices.context, version)) }
     var copied by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -78,11 +78,7 @@ private fun StrategiesPanel() {
                 copied = Str("strategy_share_copied")
             }) { Text(Str("copy_strategy_share")) }
             SecondaryButton(onClick = {
-                copyToClipboard(StrategyReports.full(AppServices.context, version))
-                copied = Str("strategy_report_copied")
-            }) { Text(Str("copy_strategy_report")) }
-            SecondaryButton(onClick = {
-                share = StrategyReports.share(AppServices.context, version)
+                share = StrategyReports.record(AppServices.context, version)
                 copied = null
             }) { Text(Str("logs_refresh")) }
         }

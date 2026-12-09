@@ -48,8 +48,10 @@ class StrategyPriorityTest {
 
     @Test
     fun theBonusGoesToUnknownAndGoodStrategiesOnly() {
-        assertEquals(StrategyPriority.BONUS, StrategyPriority.bonus(a, null, StrategyPriority.WIFI))
-        assertEquals(StrategyPriority.BONUS, StrategyPriority.bonus(a, 50, StrategyPriority.WIFI))
+        // Patch 91: the preset is the prior of the rating now; the bonus on top of a rating is 0.
+        assertEquals(0, StrategyPriority.BONUS)
+        assertEquals(0, StrategyPriority.bonus(a, null, StrategyPriority.WIFI))
+        assertEquals(0, StrategyPriority.bonus(a, 50, StrategyPriority.WIFI))
         assertEquals(0, StrategyPriority.bonus(a, 49, StrategyPriority.WIFI))
         assertEquals(0, StrategyPriority.bonus("-d1", 90, StrategyPriority.WIFI))
         assertEquals(0, StrategyPriority.bonus(a, 90, emptyList()))
@@ -69,11 +71,11 @@ class StrategyPriorityTest {
     }
 
     @Test
-    fun aPriorityStrategyWinsAClosePairButNotAClearDifference() {
+    fun aPriorityStrategyNoLongerWinsAClosePair() {
         val ratings = mapOf("-x" to 90, a to 85, b to 70)
         val order = StrategyRank.order(listOf("-x", a, b), ratings, emptyMap(), StrategyPriority.WIFI)
-        // 85 + 10 beats 90; 70 + 10 does not beat 90.
-        assertEquals(listOf(a, "-x", b), order)
+        // Patch 91: no bonus any more, the order is the rating's (the preset acts through the prior of the rating).
+        assertEquals(listOf("-x", a, b), order)
     }
 
     @Test
@@ -85,7 +87,7 @@ class StrategyPriorityTest {
     }
 
     @Test
-    fun theChainAfterASearchLeadsWithAPriorityStrategyThatIsAboutAsGood() {
+    fun theChainAfterASearchFollowsTheRatingsNotThePriority() {
         val ratings = mapOf("-x" to 90, a to 85)
         val chain = StrategyRouter.afterSearch(
             ranked = listOf("-x", a),
@@ -98,7 +100,7 @@ class StrategyPriorityTest {
             max = 6,
             priority = StrategyPriority.WIFI
         )
-        assertEquals(listOf(a, "-x"), chain)
+        assertEquals(listOf("-x", a), chain)
         val plain = StrategyRouter.afterSearch(listOf("-x", a), emptySet(), ratings, null, null, false, emptyList(), 6)
         assertEquals(listOf("-x", a), plain)
     }

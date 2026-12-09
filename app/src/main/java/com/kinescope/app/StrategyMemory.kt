@@ -28,7 +28,13 @@ internal data class LearnedStrategy(
     val okWeight: Double,
     val badWeight: Double,
     val updatedAt: Long,
-    val lastRealOkAt: Long
+    val lastRealOkAt: Long,
+    /** Patch 91: failures in a row since the last success (any kind); drives the quarantine length and the surprise reset. */
+    val badStreak: Int = 0,
+    /** Patch 91: when the last failure was recorded. */
+    val lastBadAt: Long = 0L,
+    /** Patch 91: when a success was last COUNTED (a long video produces many healthy windows; one success per 30 minutes counts). */
+    val lastCountedOkAt: Long = 0L
 )
 
 /**
@@ -46,13 +52,21 @@ internal object StrategyMemory {
     /** The score of a strategy nothing is known about. */
     const val NEUTRAL = 0.5
 
-    /** Evidence halves every week. */
-    const val HALF_LIFE_MS = 7L * MaintenanceSchedule.DAY_MS
+    /** Patch 91: one half-life for everything, see [StrategyPosterior]. */
+    const val HALF_LIFE_MS = StrategyPosterior.HALF_LIFE_MS
+
+    /** Patch 91: at most one success per strategy is counted in this time (a long video must not outvote a break). */
+    const val OK_WINDOW_MS = 30L * 60_000L
+
+    /** Patch 91: two failures in a row of a strategy that was doing well cut its positive evidence to this share (a rule push, not bad luck). */
+    const val SURPRISE_KEEP = 0.25
+    private const val SURPRISE_MEAN = 0.8
 
     /** How many strategies are remembered; the weakest are forgotten first. */
     const val MAX_ENTRIES = 40
 
-    private const val BAD_FACTOR = 2.0
+    /** Patch 91: a failure counts once in the evidence; its extra cost is in the ranking (the lower quantile), see [StrategyPosterior]. */
+    private const val BAD_FACTOR = 1.0
 
     /** Entries whose evidence has faded below this are dropped. */
     private const val NEGLIGIBLE = 0.05
@@ -85,12 +99,27 @@ internal object StrategyMemory {
         if (line.isBlank() || line.any { it == '\t' || it == '\n' || it == '\r' }) return memory
         val old = memory[line]
         val base = if (old != null) faded(old, now) else LearnedStrategy(0.0, 0.0, now, 0L)
-        val next = base.copy(
-            okWeight = base.okWeight + if (outcome.good) outcome.weight else 0.0,
-            badWeight = base.badWeight + if (outcome.good) 0.0 else outcome.weight,
-            updatedAt = now,
-            lastRealOkAt = if (outcome == StrategyOutcome.REAL_OK) now else base.lastRealOkAt
-        )
+        val next = if (outcome.good) {
+            // Patch 91: a success inside the window of the last counted one adds nothing (but is still "the last time it carried traffic").
+            val counted = now - base.lastCountedOkAt >= OK_WINDOW_MS
+            base.copy(
+                okWeight = base.okWeight + if (counted) outcome.weight else 0.0,
+                updatedAt = now,
+                lastRealOkAt = now,
+                badStreak = 0,
+                lastCountedOkAt = if (counted) now else base.lastCountedOkAt
+            )
+        } else {
+            val before = (base.okWeight + 1.0) / (base.okWeight + base.badWeight + 2.0)
+            val surprise = outcome == StrategyOutcome.REAL_BAD && base.badStreak >= 1 && before > SURPRISE_MEAN
+            base.copy(
+                okWeight = if (surprise) base.okWeight * SURPRISE_KEEP else base.okWeight,
+                badWeight = base.badWeight + outcome.weight,
+                updatedAt = now,
+                badStreak = base.badStreak + 1,
+                lastBadAt = now
+            )
+        }
         val out = LinkedHashMap(memory)
         out.remove(line)
         out[line] = next
@@ -112,11 +141,13 @@ internal object StrategyMemory {
         return memory
     }
 
-    /** One entry per line: `strategy TAB ok TAB bad TAB updatedAt TAB lastRealOkAt`. */
+    /** One entry per line: `strategy TAB ok TAB bad TAB updatedAt TAB lastRealOkAt TAB badStreak TAB lastBadAt TAB lastCountedOkAt` (patch 91 added the last three). */
     fun serialize(memory: Map<String, LearnedStrategy>): String =
         memory.entries.joinToString("\n") { (line, e) ->
-            listOf(line, e.okWeight.toString(), e.badWeight.toString(), e.updatedAt.toString(), e.lastRealOkAt.toString())
-                .joinToString("\t")
+            listOf(
+                line, e.okWeight.toString(), e.badWeight.toString(), e.updatedAt.toString(), e.lastRealOkAt.toString(),
+                e.badStreak.toString(), e.lastBadAt.toString(), e.lastCountedOkAt.toString()
+            ).joinToString("\t")
         }
 
     /** Malformed rows, negative or non-finite numbers and duplicate lines are dropped; the last duplicate wins. */
@@ -124,15 +155,20 @@ internal object StrategyMemory {
         val out = LinkedHashMap<String, LearnedStrategy>()
         for (row in text.orEmpty().lineSequence()) {
             val parts = row.split('\t')
-            if (parts.size != 5 || parts[0].isBlank()) continue
+            if ((parts.size != 5 && parts.size != 8) || parts[0].isBlank()) continue
             val ok = parts[1].toDoubleOrNull()
             val bad = parts[2].toDoubleOrNull()
             val updated = parts[3].toLongOrNull()
             val lastOk = parts[4].toLongOrNull()
             if (ok == null || bad == null || updated == null || lastOk == null) continue
             if (!ok.isFinite() || !bad.isFinite() || ok < 0.0 || bad < 0.0 || updated < 0L || lastOk < 0L) continue
+            // Rows written before patch 91 have five columns: no streak, and their last success counts as the last counted one.
+            val streak = parts.getOrNull(5)?.toIntOrNull() ?: 0
+            val lastBad = parts.getOrNull(6)?.toLongOrNull() ?: 0L
+            val lastCounted = parts.getOrNull(7)?.toLongOrNull() ?: lastOk
+            if (streak < 0 || lastBad < 0L || lastCounted < 0L) continue
             out.remove(parts[0])
-            out[parts[0]] = LearnedStrategy(ok, bad, updated, lastOk)
+            out[parts[0]] = LearnedStrategy(ok, bad, updated, lastOk, streak, lastBad, lastCounted)
         }
         return out
     }

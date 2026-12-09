@@ -45,7 +45,7 @@ class YtDlpRunner {
                 it.environment()["PYTHONIOENCODING"] = "utf-8"
             }.start()
         } catch (e: IOException) {
-            return RunResult(-1, "yt-dlp could not start: ${e.message}", false)
+            return RunResult(-1, "The download tool could not start: ${e.message}", false)
         }
         current.set(process)
         if (cancelled) process.destroyForcibly()

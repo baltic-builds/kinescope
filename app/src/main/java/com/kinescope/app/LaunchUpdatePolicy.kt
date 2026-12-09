@@ -41,7 +41,8 @@ internal object NetworkKey {
     fun linkFingerprint(gateway: String?, subnet: String?): String = hash("wifi-link:" + (gateway ?: "-") + ":" + (subnet ?: "-"))
 }
 
-internal enum class UpdateReason { NONE, FIRST_LAUNCH, NEW_NETWORK }
+/** Patch 88: [NEW_VERSION] = the first launch after the app itself was updated (on any network, known or not). */
+internal enum class UpdateReason { NONE, FIRST_LAUNCH, NEW_NETWORK, NEW_VERSION }
 
 /** Pure, unit-tested in `LaunchUpdateTest`. */
 internal object LaunchUpdatePolicy {
@@ -55,11 +56,13 @@ internal object LaunchUpdatePolicy {
      * [known] are the networks an update has finished on (oldest first), [current] the network now (null: no usable connection),
      * [attemptAt] when an update was last started (0 = never).
      */
-    fun decide(known: List<String>, current: String?, attemptAt: Long, now: Long): UpdateReason = when {
+    fun decide(known: List<String>, current: String?, attemptAt: Long, now: Long, newVersion: Boolean = false): UpdateReason = when {
         current == null -> UpdateReason.NONE
-        current in known -> UpdateReason.NONE
         attemptAt > 0L && (now - attemptAt) in 0L until RETRY_GAP_MS -> UpdateReason.NONE
         known.isEmpty() -> UpdateReason.FIRST_LAUNCH
+        // Patch 88: a new version of the app refreshes the list, the download tool and the strategies once, even on a known network.
+        newVersion -> UpdateReason.NEW_VERSION
+        current in known -> UpdateReason.NONE
         else -> UpdateReason.NEW_NETWORK
     }
 

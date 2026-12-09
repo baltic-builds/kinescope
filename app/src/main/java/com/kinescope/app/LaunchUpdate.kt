@@ -72,6 +72,7 @@ internal object LaunchUpdate {
     private const val PREFS = "kinescope_launch_update"
     private const val KEY_KNOWN = "known"
     private const val KEY_ATTEMPT_AT = "attempt_at"
+    private const val KEY_VERSION = "version_done"
     private const val KEY_WIFI_NAME_ASKED = "wifi_name_asked"
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -85,7 +86,11 @@ internal object LaunchUpdate {
 
     /** The update finished (it was not stopped) on the network [key]: the next launch there does nothing. */
     fun markDone(context: Context, key: String) {
-        prefs(context).edit().putString(KEY_KNOWN, LaunchUpdatePolicy.remember(known(context), key).joinToString(",")).apply()
+        // Patch 88: the update also counts as done for this version of the app.
+        prefs(context).edit()
+            .putString(KEY_KNOWN, LaunchUpdatePolicy.remember(known(context), key).joinToString(","))
+            .putLong(KEY_VERSION, DpiSearchService.appVersionCode(context))
+            .apply()
         AppLog.i("LaunchUpdate", "done known=${known(context).size}")
     }
 
@@ -106,7 +111,10 @@ internal object LaunchUpdate {
         if (NetworkIdentity.onWifi(context) && !NetworkIdentity.hasLocationPermission(context) && !wifiNameAsked(context)) {
             return LaunchStep.ASK_WIFI_NAME
         }
-        val reason = LaunchUpdatePolicy.decide(known(context), NetworkIdentity.current(context), prefs(context).getLong(KEY_ATTEMPT_AT, 0L), now)
+        // Patch 88: the first launch after the app was updated runs the update once on any network (list, download tool, strategies).
+        val version = DpiSearchService.appVersionCode(context)
+        val newVersion = version > 0L && prefs(context).getLong(KEY_VERSION, 0L) != version
+        val reason = LaunchUpdatePolicy.decide(known(context), NetworkIdentity.current(context), prefs(context).getLong(KEY_ATTEMPT_AT, 0L), now, newVersion)
         AppLog.i("LaunchUpdate", "plan reason=${reason.name.lowercase()} known=${known(context).size}")
         return if (reason == UpdateReason.NONE) LaunchStep.NOTHING else LaunchStep.UPDATE
     }

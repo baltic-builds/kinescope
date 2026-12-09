@@ -279,3 +279,25 @@ fun homeModel(i: HomeInputs): HomeModel {
         refreshEnabled = !busy
     )
 }
+
+/** Patch 90: what a tap on the big round button does in each state of Home (nothing is offered before its prerequisite). */
+enum class PowerTap { ENABLE, SETUP_AND_ENABLE, TURN_OFF, STOP_CHECK, CANCEL_START, RETRY }
+
+/** Patch 90: how the big round button looks: ready to be pressed, busy (a ring turns round it), on, or failed. */
+enum class PowerLook { IDLE, BUSY, ON, FAILED }
+
+fun powerTap(status: HomeStatus): PowerTap = when (status) {
+    HomeStatus.OFF -> PowerTap.ENABLE
+    HomeStatus.SETUP -> PowerTap.SETUP_AND_ENABLE
+    HomeStatus.ACTIVE -> PowerTap.TURN_OFF
+    HomeStatus.SEARCHING -> PowerTap.STOP_CHECK
+    HomeStatus.STARTING -> PowerTap.CANCEL_START
+    HomeStatus.FAILED -> PowerTap.RETRY
+}
+
+fun powerLook(status: HomeStatus): PowerLook = when (status) {
+    HomeStatus.OFF, HomeStatus.SETUP -> PowerLook.IDLE
+    HomeStatus.SEARCHING, HomeStatus.STARTING -> PowerLook.BUSY
+    HomeStatus.ACTIVE -> PowerLook.ON
+    HomeStatus.FAILED -> PowerLook.FAILED
+}

@@ -34,7 +34,7 @@
     <string name="notification_progress">Downloading: %1$d%%</string>
 
     <string name="error_no_internet">No internet connection</string>
-    <string name="error_youtube_verification">YouTube requested additional verification. Kinescope updated yt-dlp and tried fallback modes. Sign in to YouTube in Settings or try again later from your home connection.</string>
+    <string name="error_youtube_verification">YouTube requested additional verification. Kinescope updated the download tool and tried fallback modes. Sign in to YouTube in Settings or try again later from your home connection.</string>
     <string name="error_private_video">This video is private.</string>
     <string name="error_age_restricted">This video is age-restricted. Sign in to YouTube in Settings and try again.</string>
     <string name="error_video_unavailable">Video unavailable — it may have been removed, region-blocked, or the link may be invalid.</string>
@@ -69,13 +69,13 @@
     <string name="settings_youtube_account">YouTube account</string>
     <string name="downloads_subfolder">Downloads subfolder name</string>
     <string name="storage_hint">New files are saved under Downloads/%1$s. Existing files are not moved when this changes.</string>
-    <string name="extractor_hint">yt-dlp powers every download. Kinescope uses the nightly channel so extractor fixes arrive faster when YouTube or Instagram change.</string>
+    <string name="extractor_hint">The download tool does every download. Kinescope uses its newest channel so fixes arrive faster when YouTube or Instagram change.</string>
     <string name="last_updated_never">Last updated: Never</string>
     <string name="last_updated">Last updated: %1$s</string>
-    <string name="check_for_update">Check for yt-dlp update</string>
+    <string name="check_for_update">Check for a tool update</string>
     <string name="update_checking">Checking…</string>
-    <string name="update_done">yt-dlp updated.</string>
-    <string name="update_current">yt-dlp is already current.</string>
+    <string name="update_done">The tool is updated.</string>
+    <string name="update_current">The tool is already current.</string>
     <string name="update_failed">Update check failed: %1$s</string>
 
     <string name="youtube_session_saved">A YouTube web session is saved on this device.</string>
@@ -84,7 +84,7 @@
     <string name="youtube_sign_in_action">Sign in to YouTube</string>
     <string name="session_refresh">Refresh session</string>
     <string name="session_sign_out">Sign out</string>
-    <string name="youtube_login_instructions">Sign in on the real YouTube page below, then tap “Use this session”. Cookies stay inside Kinescope’s private app storage and are passed to yt-dlp only for YouTube downloads.</string>
+    <string name="youtube_login_instructions">Sign in on the real YouTube page below, then tap “Use this session”. Cookies stay inside Kinescope’s private app storage and are passed to the download tool only for YouTube downloads.</string>
     <string name="session_use">Use this session</string>
     <string name="youtube_session_captured">YouTube session saved.</string>
     <string name="youtube_session_capture_uncertain">Kinescope did not detect an authenticated session. Finish signing in to YouTube and try again.</string>
@@ -125,7 +125,7 @@
     <string name="error_duplicate_job">This video is already queued or waiting for retry.</string>
     <string name="error_unsupported_link">Paste a YouTube video, Shorts, Live or youtu.be link, or an Instagram Reel link. Profiles and stories are not supported.</string>
 
-    <string name="update_waiting_for_idle">Waiting for the active download to finish before updating yt-dlp…</string>
+    <string name="update_waiting_for_idle">Waiting for the active download to finish before updating the tool…</string>
     <string name="personal_use_notice">Use downloads only where you have the right to save the content. Kinescope does not bypass access controls or DRM.</string>
     <string name="powered_by">powered by ephedrine</string>
     <!-- Patch 77: the small signature next to the app name in the Home title bar (a name, not translated). -->
@@ -140,9 +140,9 @@
     <string name="library_empty">No saved downloads yet.</string>
     <string name="library_untitled">(untitled)</string>
 
-    <string name="bypass_title">Network bypass</string>
+    <string name="bypass_title">Access service</string>
     <string name="bypass_description">Test first. Once a working method is found, Kinescope can use it for downloads and for the YouTube app. This does not hide your location — it only helps get past blocking on this network.</string>
-    <string name="bypass_enable">Use the bypass for downloads</string>
+    <string name="bypass_enable">Use the access service for downloads</string>
     <string name="bypass_find">Test strategies</string>
     <string name="bypass_find_progress">Trying strategy %1$d of %2$d…</string>
     <string name="bypass_stop_search">Stop the search</string>
@@ -163,27 +163,27 @@
 <string name="bypass_verified_at">Verified %1$s</string>
 <string name="bypass_test_first_hint">Kinescope tests this once by itself the first time you open this screen. You can run it again anytime.</string>
 <string name="bypass_enable_locked">Available once a strategy passes the test.</string>
-<string name="bypass_youtube_active">YouTube bypass active</string>
+<string name="bypass_youtube_active">YouTube access is on</string>
 <string name="bypass_home_hint">Watch YouTube even where it’s blocked</string>
 <string name="bypass_quick_action">Watch YouTube</string>
 <string name="bypass_starting_short">Starting…</string>
-<string name="bypass_need_test">Test the bypass in Settings first.</string>
+<string name="bypass_need_test">Test the strategies in Settings first.</string>
 <string name="bypass_vpn_permission_denied">Android VPN permission was not granted.</string>
-<string name="bypass_vpn_no_verified_strategy">Test the bypass before opening YouTube.</string>
+<string name="bypass_vpn_no_verified_strategy">Test the strategies before opening YouTube.</string>
 <string name="bypass_vpn_youtube_missing">The chosen app is not installed. Pick another one in Settings.</string>
-<string name="bypass_vpn_engine_failed">The bypass could not start.</string>
+<string name="bypass_vpn_engine_failed">The access service could not start.</string>
 <string name="bypass_vpn_no_route">This connection does not reach YouTube at all, so no strategy can help. Check that mobile data or Wi-Fi has internet and try again.</string>
-<string name="bypass_search_no_route">The strategies could not be tested: this connection does not reach YouTube at all, which is not a bypass problem. Check the internet and try again.</string>
-<string name="bypass_vpn_tunnel_failed">The local YouTube tunnel could not start.</string>
-<string name="bypass_notification_channel">YouTube bypass</string>
-<string name="bypass_notification_title">Kinescope · Bypass</string>
+<string name="bypass_search_no_route">The strategies could not be tested: this connection does not reach YouTube at all, so no strategy can help. Check the internet and try again.</string>
+<string name="bypass_vpn_tunnel_failed">The local YouTube connection could not start.</string>
+<string name="bypass_notification_channel">YouTube access</string>
+<string name="bypass_notification_title">Kinescope · Access</string>
 <string name="bypass_notification_starting">Starting local YouTube routing…</string>
-<string name="bypass_notification_active">YouTube is using the local bypass.</string>
+<string name="bypass_notification_active">YouTube is using the local access service.</string>
 <string name="bypass_search_notification_title">Kinescope · Testing connection</string>
 <string name="bypass_search_notification_starting">Starting the test…</string>
 <string name="bypass_notification_update">Update</string>
 <string name="cd_remove_download">Remove download</string>
-    <string name="bypass_wait_download">Finish the current download before testing or changing the bypass.</string>
+    <string name="bypass_wait_download">Finish the current download before testing or changing the access service.</string>
     <!-- Patch 33 -->
     <string name="status_waiting_for_check">Waiting for the network check to finish…</string>
     <string name="status_preparing_download">Preparing the download…</string>
@@ -196,13 +196,11 @@
     <!-- Patch 62: the Strategies section of the Logs screen and the full test. -->
     <string name="logs_tab_log">Log</string>
     <string name="logs_tab_strategies">Strategies</string>
-    <string name="copy_strategy_report">Copy full report</string>
-    <string name="strategy_report_copied">Strategy results copied</string>
-    <string name="strategy_report_hint">Every strategy this device has tested or used, in three groups: good, mixed and bad, with how many times each worked and failed. Copy the list and send it to compare devices; the full report has every number.</string>
-    <string name="copy_strategy_share">Copy good/bad list</string>
-    <string name="strategy_share_copied">Good/bad list copied</string>
+    <string name="strategy_report_hint">Every strategy this device has tried, with how many times it worked and how many times it did not. The record starts again after each new version of the app.</string>
+    <string name="copy_strategy_share">Copy the record</string>
+    <string name="strategy_share_copied">Record copied</string>
     <string name="dash_full_progress">Full test · tried %1$d of %2$d · %3$d good</string>
-    <string name="error_verification_vpn">YouTube is asking to confirm you’re not a robot, which often happens over a VPN. Turn the VPN off, use the built-in bypass, and try again.</string>
+    <string name="error_verification_vpn">YouTube is asking to confirm you’re not a robot, which often happens over a VPN. Turn the VPN off, use the built-in access service, and try again.</string>
     <!-- Patch 35 -->
     <string name="progress_percent_speed">%1$.0f%% · %2$s</string>
     <string name="progress_percent_only">%1$.0f%%</string>
@@ -232,7 +230,7 @@
     <string name="instagram_login_warning">Needed for most Instagram Reels: Instagram no longer serves them to anonymous downloaders. Sign in with a spare account, not your main one — Instagram may rate-limit or lock accounts used for automated downloading. Kinescope never sees or stores your password; only the session cookies stay inside its private app storage.</string>
     <string name="instagram_sign_in_action">Sign in to Instagram</string>
     <string name="instagram_login_title">Instagram sign-in</string>
-    <string name="instagram_login_instructions">Sign in on the real Instagram page below, then tap “Use this session”. Cookies stay inside Kinescope’s private app storage and are passed to yt-dlp only for Instagram downloads.</string>
+    <string name="instagram_login_instructions">Sign in on the real Instagram page below, then tap “Use this session”. Cookies stay inside Kinescope’s private app storage and are passed to the download tool only for Instagram downloads.</string>
     <string name="instagram_session_captured">Instagram session saved.</string>
     <string name="instagram_session_capture_uncertain">Kinescope did not detect a signed-in Instagram session. Finish signing in and try again.</string>
     <string name="error_instagram_login">Instagram needs a signed-in session for this Reel. Sign in to Instagram in Settings and the download continues.</string>
@@ -251,30 +249,30 @@
     <string name="no_player_tv">No video player found. Install one, for example VLC or Kodi, and try again.</string>
     <string name="web_session_unavailable">Signing in is not available here: this device has no built-in web browser.</string>
     <!-- Patch 45: the Home bypass dashboard. -->
-    <string name="dash_headline_on">YouTube bypass is on</string>
-    <string name="dash_headline_off">YouTube bypass is off</string>
+    <string name="dash_headline_on">YouTube access is on</string>
+    <string name="dash_headline_off">YouTube access is off</string>
     <string name="dash_headline_checking">Checking the ways…</string>
     <string name="dash_headline_setup">Not set up yet</string>
     <string name="dash_sub_checking">This can take a few minutes. You can leave the app; the check keeps running.</string>
-    <string name="dash_sub_setup">Check which ways around the blocking work on this network.</string>
+    <string name="dash_sub_setup">Check which ways to reach YouTube work on this network.</string>
     <string name="dash_ways_ready">Ways ready: %1$d</string>
     <string name="dash_ways_ready_checked">Ways ready: %1$d · checked %2$s</string>
     <string name="dash_just_now">just now</string>
-    <string name="dash_youtube_label">Bypass restrictions</string>
-    <string name="dash_youtube_on">Tunnel is on</string>
+    <string name="dash_youtube_label">Access to YouTube</string>
+    <string name="dash_youtube_on">Connection is on</string>
     <string name="dash_youtube_no_answer">The app is sending, but nothing is coming back</string>
     <string name="dash_way">Way %1$d of %2$d</string>
     <string name="dash_pulse_alive">Connection is working</string>
     <string name="dash_pulse_lost">No connection</string>
-    <string name="dash_pulse_idle">The bypass is not connected</string>
+    <string name="dash_pulse_idle">The access service is not connected</string>
     <string name="hints_title">How it works</string>
-    <string name="hint_groups">Wi-Fi and mobile data each have their own list of ways to get around the block, tested and ranked separately; both are shown on the card below the dashboard.</string>
+    <string name="hint_groups">Wi-Fi and mobile data each have their own list of ways to reach YouTube, tested and ranked separately; both are shown on the card below the dashboard.</string>
     <string name="hint_first_check">The app updates its ways on the first launch, on the first launch on mobile data and on every new Wi-Fi network. On a network it already knows, nothing runs.</string>
-    <string name="hint_random_check">Once a month, and after an app update, the list of ways and yt-dlp are refreshed by themselves.</string>
+    <string name="hint_random_check">Once a month, and after an app update, the list of ways and the download tool are refreshed by themselves.</string>
     <string name="hint_auto">Automatic mode uses the best way and switches by itself when one stops working. Turn it off to pick a way at the bottom of Settings.</string>
     <string name="hint_no_route">If a network does not reach YouTube at all, the app says so instead of trying every way. Check the connection first.</string>
-    <string name="hint_blocked">If every known way is blocked, the app looks for new ones while the bypass starts.</string>
-    <string name="hint_dns">DNS is the internet’s phone book: it turns a site name into an address. The bypass gives YouTube Yandex DNS (77.88.8.8) by default. You can pick another server (Cloudflare, Google, Quad9 or the network’s own) in Settings, “DNS for YouTube”. Only the name lookups of the YouTube app change, not your other apps, and a running bypass restarts when you switch.</string>
+    <string name="hint_blocked">If every known way is blocked, the app looks for new ones while the access service starts.</string>
+    <string name="hint_dns">DNS is the internet’s phone book: it turns a site name into an address. The access service gives YouTube Yandex DNS (77.88.8.8) by default. You can pick another server (Cloudflare, Google, Quad9 or the network’s own) in Settings, “DNS for YouTube”. Only the name lookups of the YouTube app change, not your other apps, and a running service restarts when you switch.</string>
     <string name="hint_plus">Copy a link and tap +: it downloads right away with the default quality and folder from Settings. Repeat to queue more.</string>
     <string name="dash_check_ways">Check the ways</string>
     <string name="dash_check_progress">Checked %1$d ways · %2$d of %3$d good ones found</string>
@@ -411,12 +409,12 @@
     <string name="dash_strategy_auto_off">Your choice is tried first. The app still switches if it stops working.</string>
     <!-- Patch 58: the five-entry manual menu, visible on Home only while automatic selection is off. -->
     <string name="dash_strategy_manual">Manual strategy · top 5 on this connection</string>
-    <string name="dash_strategy_manual_hint">Applies the next time the bypass starts. If it stops working, the app switches to another way.</string>
+    <string name="dash_strategy_manual_hint">Applies the next time the access service starts. If it stops working, the app switches to another way.</string>
     <string name="settings_youtube_app">App for “Watch YouTube”</string>
-    <string name="youtube_app_hint">Choose the app that the “Watch YouTube” button opens and that the bypass lets through. The official YouTube app is the default; another app for YouTube, or a browser, works too.</string>
+    <string name="youtube_app_hint">Choose the app that the “Watch YouTube” button opens and that the access service helps. The official YouTube app is the default; another app for YouTube, or a browser, works too.</string>
     <string name="youtube_app_default">Default</string>
     <string name="youtube_app_none">No app that opens YouTube was found.</string>
-    <string name="youtube_app_note">Applies the next time the YouTube bypass starts. Only this app uses the bypass.</string>
+    <string name="youtube_app_note">Applies the next time YouTube access starts. Only this app uses the access service.</string>
     <string name="dash_tunnel_off">Turn off</string>
     <string name="queue_default_format">Format for new downloads</string>
     <string name="settings_library_players">Open library files with</string>
@@ -425,7 +423,7 @@
     <string name="library_players_audio">Audio</string>
     <string name="library_players_system">Let Android choose</string>
     <string name="settings_tunnel_dns">DNS for YouTube</string>
-    <string name="tunnel_dns_hint">The server that looks up addresses for the YouTube app while the bypass runs. A running bypass restarts when you change it.</string>
+    <string name="tunnel_dns_hint">The server that looks up addresses for the YouTube app while the access service runs. A running service restarts when you change it.</string>
     <string name="dns_cloudflare">Cloudflare (1.1.1.1)</string>
     <string name="dns_google">Google (8.8.8.8)</string>
     <string name="dns_quad9">Quad9 (9.9.9.9)</string>
@@ -440,7 +438,7 @@
     <string name="battery_prompt_open">Open settings</string>
     <string name="battery_prompt_later">Not now</string>
     <string name="settings_battery">Background work</string>
-    <string name="battery_hint">Power saving can stop Kinescope while the screen is off. Turn it off for this app so downloads and the bypass keep running. Some phones (Xiaomi, Huawei, Samsung and others) also have a separate battery or autostart switch on the app’s system page.</string>
+    <string name="battery_hint">Power saving can stop Kinescope while the screen is off. Turn it off for this app so downloads and the access service keep running. Some phones (Xiaomi, Huawei, Samsung and others) also have a separate battery or autostart switch on the app’s system page.</string>
     <string name="battery_status_ok">Power saving is off for Kinescope.</string>
     <string name="battery_status_limited">Power saving may stop Kinescope in the background.</string>
     <string name="battery_open">Turn off power saving</string>
@@ -470,5 +468,5 @@
     <string name="group_checked">Checked %1$s</string>
     <string name="group_random_none">Random check: not yet</string>
     <string name="group_random">Random check %1$s: %2$d of %3$d work</string>
-    <string name="hint_refresh">The refresh button stops downloads and the bypass, tests ways until 3 of them are confirmed at 85% or more, then starts everything again. The ones that work join the router’s list.</string>
+    <string name="hint_refresh">The refresh button stops downloads and the access service, tests ways until 3 of them are confirmed at 85% or more, then starts everything again. The ones that work join the router’s list.</string>
 </resources>

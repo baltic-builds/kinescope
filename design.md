@@ -67,3 +67,7 @@ Custom success/warning colors and the heartbeat colors remain in `YtOfflineExtra
 ## Window background consistency (v.3)
 
 The Android window is visible before Compose draws and during transitions. Keep `kinescope_window_background` in `values/colors.xml` and `values-night/colors.xml` equal to `LightColors.background` and `DarkColors.background` in `Theme.kt` respectively; do not choose a separate splash color. `ThemeResourcesTest` enforces the match.
+
+## Home dashboard: the round power button (patch 90)
+
+Both apps open Home with one large round button (a power symbol on a circle, 128-132dp inside a faint aura) and, under it, the status in plain words, one line with the strategy in use (Windows) or the number of ready ways (phone), the refresh action, and the buttons that belong to the state. One control, one meaning per state: it checks the ways while nothing is set up, turns access on (and opens the chosen app or window), stops a check, turns access off, or tries again after a failure. Look: the accent while it can be turned on, green with a slow glow (1.8 s, ease out) while on, a turning ring on a neutral fill while busy, red after a failure; the glyph keeps 3:1 against its fill. The button has a content description (the status line) and a focus ring on Windows. Not part of it, on purpose: game or messenger modes, anything the product does not have. The pure rules are `powerTap` / `powerLook` (Windows, `FluentSpec.kt`) and `dashPower` (phone, `BypassDashboardModel.kt`).

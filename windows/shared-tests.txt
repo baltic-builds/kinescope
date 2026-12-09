@@ -50,7 +50,6 @@ StrategyRankTest.kt
 StrategyRatingTest.kt
 StrategyRouterTest.kt
 StrategyShareTest.kt
-StrategyVerdictTest.kt
 TransportRecoveryTest.kt
 TunnelFlowTest.kt
 TunnelProofTest.kt
@@ -58,3 +57,5 @@ TunnelStallTest.kt
 TunnelStartupPolicyTest.kt
 TunnelTrafficTest.kt
 YouTubeUrlParserTest.kt
+StrategyClusterTest.kt
+StrategyPosteriorTest.kt

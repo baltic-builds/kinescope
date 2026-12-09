@@ -21,6 +21,9 @@ object DesktopLaunchUpdate {
     private const val PREFS = "kinescope_launch_update"
     private const val KEY_KNOWN = "known"
     private const val KEY_ATTEMPT_AT = "attempt_at"
+    private const val KEY_VERSION = "version_done"
+
+    private fun appVersion(): String = System.getProperty("kinescope.version") ?: "0.0.0"
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -31,13 +34,18 @@ object DesktopLaunchUpdate {
     }
 
     fun markDone(context: Context, key: String) {
-        prefs(context).edit().putString(KEY_KNOWN, LaunchUpdatePolicy.remember(known(context), key).joinToString(",")).apply()
+        prefs(context).edit()
+            .putString(KEY_KNOWN, LaunchUpdatePolicy.remember(known(context), key).joinToString(","))
+            .putString(KEY_VERSION, appVersion())
+            .apply()
         AppLog.i("LaunchUpdate", "done known=${known(context).size}")
     }
 
     /** What the launch does now. Blocking (runs `netsh`): call it off the UI thread. */
     internal fun reason(context: Context, now: Long = System.currentTimeMillis()): UpdateReason {
-        val reason = LaunchUpdatePolicy.decide(known(context), currentKey(), prefs(context).getLong(KEY_ATTEMPT_AT, 0L), now)
+        // Patch 88: the first launch after the app was updated runs the update once on any network (list, download tool, strategies).
+        val newVersion = prefs(context).getString(KEY_VERSION, null) != appVersion()
+        val reason = LaunchUpdatePolicy.decide(known(context), currentKey(), prefs(context).getLong(KEY_ATTEMPT_AT, 0L), now, newVersion)
         AppLog.i("LaunchUpdate", "plan reason=${reason.name.lowercase()} known=${known(context).size}")
         return reason
     }

@@ -10,11 +10,21 @@ import android.content.Context
 internal object DpiLedgerStore {
     private const val FILE = "kinescope_dpi_ledger"
     private const val KEY = "ledger"
+    private const val KEY_VERSION = "version"
+    private const val KEY_HISTORY = "history"
     private val lock = Any()
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
+    /** The record of THIS version of the app: what the Strategies report shows (it starts again after every new version). */
     fun load(context: Context): Map<String, LedgerEntry> = StrategyLedger.parse(prefs(context).getString(KEY, null))
+
+    /**
+     * Patch 91: what earlier versions found, halved at every version, plus this version's record. The cold-start order of a class and the
+     * tie-break between equal ratings read this one, so a new version does not forget which strategies worked on the class.
+     */
+    fun loadHistory(context: Context): Map<String, LedgerEntry> =
+        StrategyLedger.merge(StrategyLedger.parse(prefs(context).getString(KEY_HISTORY, null)), load(context))
 
     @SuppressLint("ApplySharedPref")
     private fun update(context: Context, change: (Map<String, LedgerEntry>) -> Map<String, LedgerEntry>) {
@@ -27,6 +37,37 @@ internal object DpiLedgerStore {
             }
         } catch (e: Exception) {
             AppLog.w("DpiLedgerStore", "ledger not updated: ${e.javaClass.simpleName}")
+        }
+    }
+
+    /**
+     * Patch 88: the record of how often each strategy worked starts again after every new version of the app (the strategies, the
+     * router and the tests change with a version, so an old count says little about the new one). Called once at every start with the
+     * app's version; the first version it sees only remembers it. Returns true when the record was cleared. The router's ratings and
+     * chains are NOT touched. Patch 91: the cleared record is not lost: it is added, halved, to the history behind the cold-start order
+     * ([loadHistory]); only what the Strategies report shows starts again.
+     */
+    @SuppressLint("ApplySharedPref")
+    fun resetIfNewVersion(context: Context, version: String): Boolean {
+        if (version.isBlank() || version == "0") return false
+        return try {
+            synchronized(lock) {
+                val prefs = prefs(context)
+                val stored = prefs.getString(KEY_VERSION, null)
+                if (stored == version) return@synchronized false
+                val editor = prefs.edit().putString(KEY_VERSION, version)
+                val clear = stored != null || prefs.contains(KEY)
+                if (clear) {
+                    val kept = StrategyLedger.age(StrategyLedger.merge(StrategyLedger.parse(prefs.getString(KEY_HISTORY, null)), StrategyLedger.parse(prefs.getString(KEY, null))))
+                    editor.putString(KEY_HISTORY, StrategyLedger.serialize(kept.values)).remove(KEY)
+                }
+                editor.commit()
+                if (clear) AppLog.i("DpiLedgerStore", "record cleared for version=$version")
+                clear
+            }
+        } catch (e: Exception) {
+            AppLog.w("DpiLedgerStore", "reset failed: ${e.javaClass.simpleName}")
+            false
         }
     }
 
@@ -55,7 +96,7 @@ internal object DpiLedgerStore {
     /** The long-run score (0-100) of every strategy recorded on [cls]. */
     fun historyScores(context: Context, cls: NetClass): Map<String, Int> =
         try {
-            StrategyLedger.historyScores(load(context), cls.key)
+            StrategyLedger.historyScores(loadHistory(context), cls.key)
         } catch (e: Exception) {
             emptyMap()
         }
@@ -63,7 +104,7 @@ internal object DpiLedgerStore {
     /** The best strategies of [cls] for a cold start, best first (see [StrategyLedger.best]). */
     fun best(context: Context, cls: NetClass, max: Int, offered: Set<String>): List<String> =
         try {
-            StrategyLedger.best(load(context), cls.key, max, offered)
+            StrategyLedger.best(loadHistory(context), cls.key, max, offered)
         } catch (e: Exception) {
             emptyList()
         }

@@ -25,6 +25,7 @@ object DpiPrefs {
     private const val KEY_NAMES = "strategy_names"
     private const val KEY_SEEN_VERSION = "seen_version"
     private const val KEY_LIST_VERSION = "list_version"
+    private const val KEY_BUNDLE_VERSION = "bundle_version"
 
     // Class-scoped (see NetClass.suffix).
     private const val KEY_STRATEGY = "strategy"
@@ -260,6 +261,13 @@ object DpiPrefs {
     }
 
     /** Patch 51: the app version code that `AppUpdate` last saw (0 = never). */
+    /** Patch 88: the app version the strategy list on offer was last reconciled with ([DpiStrategyStore.adoptVersion]); null = never. */
+    internal fun bundleVersion(context: Context): String? = prefs(context).getString(KEY_BUNDLE_VERSION, null)
+
+    internal fun setBundleVersion(context: Context, version: String) {
+        prefs(context).edit().putString(KEY_BUNDLE_VERSION, version).apply()
+    }
+
     fun seenVersion(context: Context): Long = prefs(context).getLong(KEY_SEEN_VERSION, 0L)
 
     fun setSeenVersion(context: Context, version: Long) {
@@ -284,16 +292,19 @@ object DpiPrefs {
         context: Context,
         cls: NetClass,
         line: String,
-        forMs: Long = QUARANTINE_MS,
+        // Patch 91: null = the length grows with the failures in a row (10 min, 30 min, 2 h, 6 h), see [QuarantinePolicy].
+        forMs: Long? = null,
         // Patch 61: a stall or a failed start-up check is [StrategyOutcome.SOFT_BAD]; the default stays a real failure.
         outcome: StrategyOutcome = StrategyOutcome.REAL_BAD
     ) {
         val now = System.currentTimeMillis()
         synchronized(writeLock) {
-            val current = QuarantineList.parse(prefs(context).getString(key(KEY_QUARANTINE, cls), null), now)
-            val next = QuarantineList.add(current, line, now + forMs)
-            prefs(context).edit().putString(key(KEY_QUARANTINE, cls), QuarantineList.serialize(next)).apply()
             recordOutcome(context, cls, line, outcome, now)
+            val entry = learned(context, cls)[line]
+            val length = forMs ?: QuarantinePolicy.durationMs(QuarantinePolicy.level(entry?.badStreak ?: 1, entry?.lastBadAt ?: now, now))
+            val current = QuarantineList.parse(prefs(context).getString(key(KEY_QUARANTINE, cls), null), now)
+            val next = QuarantineList.add(current, line, now + length)
+            prefs(context).edit().putString(key(KEY_QUARANTINE, cls), QuarantineList.serialize(next)).apply()
             val primary = prefs(context).getString(key(KEY_VERIFIED_STRATEGY, cls), null) ?: return
             val chain = (listOf(primary) + verifiedFallbacks(context, cls)).distinct()
             val ordered = StrategyRouter.afterFailure(chain, line, ratings(context, cls, now), StrategyPriority.forClass(cls))
@@ -344,7 +355,7 @@ object DpiPrefs {
      * that class and real use together ([StrategyRating]).
      */
     internal fun ratings(context: Context, cls: NetClass, now: Long = System.currentTimeMillis()): Map<String, Int> =
-        StrategyRating.ratings(DpiResultsStore.load(context, cls), learned(context, cls), now)
+        StrategyRating.ratings(DpiResultsStore.load(context, cls), learned(context, cls), now, StrategyPriority.forClass(cls))
 
     internal fun recordOutcome(context: Context, cls: NetClass, line: String, outcome: StrategyOutcome, now: Long = System.currentTimeMillis()) {
         synchronized(writeLock) {
@@ -539,6 +550,23 @@ object DpiStrategyStore {
         }
         DpiPrefs.setHasRunInitialSearch(context, true)
         AppLog.i("DpiStrategyStore", "untested starting chains set")
+    }
+
+    /**
+     * Patch 88: called once at every start of the app with its version. When the version changed, a list downloaded by an OLDER build is
+     * dropped, so the list that ships inside this build (the whole set, at once) is what is on offer from the first second; the
+     * automatic update then downloads the current list as before. Before this, a stored download kept shadowing a newer bundled list until
+     * "Update" was pressed. Returns true when a stored list was dropped. A blank or "0" version (unknown) changes nothing.
+     */
+    fun adoptVersion(context: Context, version: String): Boolean {
+        if (version.isBlank() || version == "0") return false
+        if (DpiPrefs.bundleVersion(context) == version) return false
+        val file = listFile(context)
+        val dropped = file.exists() && file.delete()
+        DpiPrefs.setBundleVersion(context, version)
+        if (dropped) DpiPrefs.setListUpdatedAt(context, 0L)
+        AppLog.i("DpiStrategyStore", "version=$version list dropped=$dropped")
+        return dropped
     }
 
     /** Blocking network call: run it on a background thread. */

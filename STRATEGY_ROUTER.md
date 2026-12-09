@@ -95,6 +95,10 @@ one that tested badly or never but keeps carrying traffic climbs. Old evidence o
 
 Settings shows the number ("Rating 74") in front of the last test. Patch 58's five-entry Home manual menu shows the same rating beside the flower name; the old stars are not restored.
 
+## 4a. The rating after patch 91 (replaces the blend described above)
+
+One discounted Beta posterior per class and strategy (`StrategyPosterior`). Prior: preset lines `Beta(0.62*3, 0.38*3)`, others the pooled mean of their family (`StrategyCluster`, the leading method plus the `sni`/`auto`/`quic` flags) shrunk to 0.5 with weight 1. Evidence: a test adds `2s` / `2(1-s)`, real use its weights (a failure counts once), everything fades towards the prior with one half-life of 8 days, the total is capped at 20. Two failures in a row of a strategy with mean above 0.8 cut its positive evidence to a quarter; one success per 30 minutes is counted. The rating is 100 times the lower quantile (mean minus 0.5 sd), so `ELIGIBLE = 50` and the rest keep their meaning; a strategy with no evidence has no rating. A failed strategy stays out of the front for 10 min, 30 min, 2 h, 6 h (consecutive failures; one level forgiven per quiet 24 h). `StrategyPriority.BONUS` is 0: the preset acts as the prior. Sections 4 and 5 describe the older blend; the constants of section 10 that mention it are superseded.
+
 ## 5. What changes a chain (`StrategyRouter`)
 
 The stored chain of a class is a cache of the router's decisions; it is rewritten by exactly five events:
@@ -291,6 +295,10 @@ Compared with patch 84's cut: seven lines are new (among them the fixed successo
 **The exclusion list** is `StrategyDenylist`: ten lines that failed at least four tests in the two reports together, never worked and never carried real traffic. `DpiStrategyStore.candidates` drops them (the preset is exempt), so checks and refreshes skip them and a downloaded list cannot bring them back. A pin, a stored chain and the stored ratings are not touched. The first cut (patch 84, one report) excluded two lines that report 2 showed working (`-o1 -f-1 -r-5+se -a1` on mobile, `-d1` on Wi-Fi); both are out of the list now. It is a one-way door (an excluded line is never offered, so it can never show new evidence): re-cut with every new report; the tool prints "excluded line worked" conflicts.
 
 **The bundled snapshot** is upstream's list at commit 6a722c9 (2026-11-24, "Fix split cancel, offsets order and syntax errors"), 59 distinct lines.
+
+## 7h. The record after patch 88
+
+The ledger (`StrategyLedger`, `DpiLedgerStore`) is cleared at the first start of every new app version (`resetIfNewVersion`); `DpiStrategyStore.adoptVersion` drops a stored community list at the same moment, so the build's own list is on offer. Patch 91 changed this: the cleared record is added, halved, to a history (`DpiLedgerStore.loadHistory`) that still feeds the cold-start order (`best`) and the tie-break, so only the REPORT starts again; ratings, chains and stored test results are kept as before. The report is `StrategyShare` (`fmt=3`, `ok`/`fail` per class and strategy); sections 7d and 7g describe the older long report and digest, which no longer exist.
 
 ## 7g. Cutting the lists from reports (patch 85)
 

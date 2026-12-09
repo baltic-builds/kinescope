@@ -194,6 +194,30 @@ jobs:
           if [ "$BUILD_MSI" = "true" ]; then tasks="$tasks packageMsi"; fi
           ./gradlew -p windows --no-daemon -PappVersionName="$VERSION_NAME" $tasks
 
+      # Patch 87: the first portable builds did not open on Windows 10 and said nothing. The packaged app is started here with --smoke
+      # (it opens its window, writes smoke.ok when the first frame is up and exits), with its own data folder. A crash.log fails the
+      # step and is printed; no first frame within 90 s without a crash.log is a warning, because a runner may have no usable desktop.
+      - name: Launch smoke test of the packaged app
+        shell: pwsh
+        run: |
+          $app = Get-ChildItem -Path windows/build/compose/binaries -Directory -Recurse | Where-Object { $_.FullName -match '[\\/]app[\\/]Kinescope$' } | Select-Object -First 1
+          if (-not $app) { throw 'the portable app folder was not found' }
+          $exe = Join-Path $app.FullName 'Kinescope.exe'
+          if (-not (Test-Path $exe)) { throw "no Kinescope.exe in $($app.FullName)" }
+          $data = Join-Path $env:RUNNER_TEMP 'smoke-localappdata'
+          New-Item -ItemType Directory -Force -Path $data | Out-Null
+          $env:LOCALAPPDATA = $data
+          $process = Start-Process -FilePath $exe -ArgumentList '--smoke' -PassThru
+          if (-not $process.WaitForExit(90000)) { $process.Kill() }
+          $root = Join-Path $data 'Kinescope'
+          foreach ($name in 'startup.log', 'crash.log') {
+            $file = Join-Path $root $name
+            if (Test-Path $file) { Write-Host "----- $name"; Get-Content $file }
+          }
+          if (Test-Path (Join-Path $root 'crash.log')) { throw 'the packaged app wrote crash.log (printed above)' }
+          if (Test-Path (Join-Path $root 'smoke.ok')) { Write-Host 'Smoke test passed: the window opened.' }
+          else { Write-Host '::warning::The packaged app reported no first frame within 90 s and wrote no crash.log. See startup.log above.' }
+
       - name: Package and verify the artifacts
         id: package
         env:
@@ -215,6 +239,25 @@ jobs:
           for f in yt-dlp.exe ciadpi.exe qjs.exe ffmpeg.exe; do
             [ -n "$(find "$app" -name "$f" -print -quit)" ] || { echo "$f is not inside the package" >&2; exit 1; }
           done
+
+          # Patch 87: Kinescope-debug.bat starts the app with a console, so an error is printed instead of lost. The tools folder is found,
+          # not assumed: the batch file points the app at wherever the packaging put yt-dlp.exe.
+          res_exe="$(find "$app" -name yt-dlp.exe -print -quit)"
+          res_rel="${res_exe#"$app"/}"
+          res_rel="${res_rel%/*}"
+          res_win="${res_rel//\//\\}"
+          {
+            printf '%s\r\n' '@echo off'
+            printf '%s\r\n' 'rem Starts Kinescope with a console so that an error is printed instead of lost.'
+            printf '%s\r\n' 'rem With a problem report send crash.log and startup.log from %LOCALAPPDATA%\Kinescope.'
+            printf '%s\r\n' 'cd /d "%~dp0"'
+            printf '%s\r\n' "\"%~dp0runtime\\bin\\java.exe\" -Dkinescope.version=${VERSION_NAME} -Dcompose.application.resources.dir=\"%~dp0${res_win}\" -Xmx512m -cp \"%~dp0app\\*\" com.kinescope.desktop.MainKt"
+            printf '%s\r\n' 'echo.'
+            printf '%s\r\n' 'echo Exit code: %ERRORLEVEL%'
+            printf '%s\r\n' 'if exist "%LOCALAPPDATA%\Kinescope\crash.log" type "%LOCALAPPDATA%\Kinescope\crash.log"'
+            printf '%s\r\n' 'pause'
+          } > "$app/Kinescope-debug.bat"
+          test -s "$app/Kinescope-debug.bat" || { echo "Kinescope-debug.bat was not written" >&2; exit 1; }
 
           export MSYS_NO_PATHCONV=1
           pfx="${SIGN_PFX_PATH:-}"

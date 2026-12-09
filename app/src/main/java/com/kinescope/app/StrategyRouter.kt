@@ -230,8 +230,11 @@ internal object StrategyPriority {
     /** Every preset line of either class. */
     val ALL: List<String> = (WIFI + MOBILE).distinct()
 
-    /** Points added to the rating of a priority strategy when strategies are put in order (the shown rating is not changed). */
-    const val BONUS = 10
+    /**
+     * Points added to the rating of a priority strategy when strategies are put in order. Patch 91: 0. The preset is now the PRIOR of
+     * the rating ([StrategyPosterior.PRESET]), which also works at a cold start where a bonus on top of a rating did nothing.
+     */
+    const val BONUS = 0
 
     /** The strategies that lead [cls] by default. */
     fun forClass(cls: NetClass): List<String> = if (cls == NetClass.WIFI) WIFI else MOBILE

@@ -44,6 +44,7 @@ the desktop its own version. Both builds must stay green.
 | Tunnel self-healing | A health probe every 20 s; two failures switch to the next strategy on the same port | implemented in patch 70, not confirmed on a Windows machine |
 | Background strategy upkeep every 30 days | Strategy list + yt-dlp refresh in the background | implemented in patch 70, not confirmed on a Windows machine |
 | Home dashboard, heartbeat, hints | Compose Desktop screens | implemented in patch 71, not confirmed on a Windows machine |
+| Home: round power button, status under it, service chip, refresh, strategy card with the automatic and start-with-Windows switches | `PowerButton.kt`, `HomeScreen.kt`, `powerTap` / `powerLook` | implemented in patch 90, not compiled by Gradle, not confirmed on a Windows machine |
 | Queue / Library / Settings / Logs | Compose Desktop screens | implemented in patch 71, not confirmed on a Windows machine |
 | Foreground-service notifications | System tray icon + toast notifications; closing the window keeps it running in the tray | implemented in patch 71, not confirmed on a Windows machine |
 | Phone and tablet layouts | A resizable window: navigation rail when wide, bottom bar when narrow | implemented in patch 71, not confirmed on a Windows machine |
@@ -129,6 +130,10 @@ downloads the ZIP in a browser and double-clicks without the script. On Windows 
 | 81 | Phone theme and shapes, television icon (`.ico`, tray, shortcut), drawn navigation icons, zoom 70-130% |
 | 82 | Compile fixes: missing import in `Main.kt`, visibility of `DesktopLaunchUpdate.reason` |
 | 83 | Fluent / Windows 11 interface: one H1 and status row, one action per state, one toggle, solid buttons, focus ring, outline icons, flat rail, cards on a 4px grid, friendly failure screen, strategy card, accordion; same components on every tab |
+| 87 | Window first (tools copied in the background), `crash.log` / `startup.log`, a second launch shows the running window, workflow smoke test, `Kinescope-debug.bat` |
+| 88 | Whole bundled strategy list at once (a stored list of an older build is dropped), update after every new version, one `ok`/`fail` strategy record reset per version |
+| 90 | Home as a dashboard: the big round power button (both apps), status under it, service chip, strategy card with switches |
+| 91 | Router v2, part 1: Beta posterior rating (preset and family as prior), adaptive quarantine, history that survives a version |
 
 ## Verification gates (open)
 

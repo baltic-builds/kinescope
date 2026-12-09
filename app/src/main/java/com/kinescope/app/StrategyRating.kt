@@ -1,21 +1,13 @@
 package com.kinescope.app
 
 /**
- * Patch 53: the one number the app ranks a strategy by, for one connection class: 0-100, made of two kinds of evidence.
+ * Patch 53, replaced in patch 91: the one number the app ranks a strategy by, for one connection class: 0-100. It is the lower quantile
+ * of a discounted Beta posterior built from the last TEST of the strategy on this class and from its REAL use (finished downloads and
+ * healthy tunnel traffic for it, failures that another strategy then survived against it), with the preset and the strategy's family as
+ * the prior; all of it is explained in [StrategyPosterior]. A strategy nothing is known about has no rating (null), not a middle one: it
+ * is not offered; the order among the unknown ones comes from the preset and the long record.
  *
- * - The TEST: what the last strategy search found on this class (`StoredResult.score`: hosts through, a real transfer,
- *   simultaneous connections, handshake speed). A test says how a strategy did at one moment, so its weight fades
- *   towards "unknown" ([NEUTRAL]) with a half-life of [TEST_HALF_LIFE_MS]: a test result from two months ago is a hint.
- * - The REAL use: what happened when the app really used the strategy (a finished download or a window of real traffic
- *   through the tunnel counts for it, a failure that another strategy then survived counts against it, double; see
- *   [StrategyMemory]). Real evidence fades with its own half-life of a week.
- *
- * The two are blended by how much real evidence there is: with none, the rating IS the test; each finished download shifts
- * weight to real use, which equals the test's weight at [REAL_EVIDENCE_HALF] units of evidence and outweighs it beyond
- * that. So a strategy that tested well but keeps failing for real sinks, and one that tested badly or never but keeps
- * carrying traffic rises. A strategy nothing is known about has no rating (null), not a middle one: it is not offered.
- *
- * Pure, unit-tested in `StrategyRatingTest`.
+ * Pure, unit-tested in `StrategyRatingTest` and `StrategyPosteriorTest`.
  */
 internal object StrategyRating {
     /** The rating of "nothing known": what a faded test or missing evidence tends to. */
@@ -24,37 +16,28 @@ internal object StrategyRating {
     /** The lowest rating that is worth offering and putting in a chain: better than unknown. */
     const val ELIGIBLE = 50
 
-    const val TEST_HALF_LIFE_MS = 14L * MaintenanceSchedule.DAY_MS
+    const val TEST_HALF_LIFE_MS = StrategyPosterior.HALF_LIFE_MS
 
-    /** The evidence (finished downloads, in effect) at which real use weighs as much as the test. */
-    const val REAL_EVIDENCE_HALF = 3.0
+    /** The rating of one strategy, or null when neither a test nor real use has ever been recorded for it (see [StrategyPosterior]). */
+    fun rate(test: StoredResult?, real: LearnedStrategy?, now: Long, prior: StrategyPosterior.Prior = StrategyPosterior.DEFAULT): Int? =
+        StrategyPosterior.rate(test, real, prior, now)
 
-    private fun testFade(at: Long, now: Long): Double {
-        val age = (now - at).coerceAtLeast(0L)
-        return Math.pow(0.5, age.toDouble() / TEST_HALF_LIFE_MS.toDouble())
-    }
-
-    /** The rating of one strategy, or null when neither a test nor real use has ever been recorded for it. */
-    fun rate(test: StoredResult?, real: LearnedStrategy?, now: Long): Int? {
-        if (test == null && real == null) return null
-        val testPart = if (test == null) {
-            NEUTRAL.toDouble()
-        } else {
-            val score = if (test.passed) test.score.coerceIn(0, 100) else 0
-            NEUTRAL + (score - NEUTRAL) * testFade(test.at, now)
-        }
-        val faded = real?.let { StrategyMemory.faded(it, now) }
-        val evidence = faded?.let { it.okWeight + it.badWeight } ?: 0.0
-        val realShare = evidence / (evidence + REAL_EVIDENCE_HALF)
-        val realPart = 100.0 * StrategyMemory.score(real, now)
-        return Math.round((1.0 - realShare) * testPart + realShare * realPart).toInt().coerceIn(0, 100)
-    }
-
-    /** The ratings of every strategy that has a test or a real record, as of [now]. */
-    fun ratings(tests: Map<String, StoredResult>, real: Map<String, LearnedStrategy>, now: Long): Map<String, Int> {
+    /**
+     * The ratings of every strategy that has a test or a real record, as of [now]. [preset] (patch 91) are the class's priority lines:
+     * they start from the preset prior; every other line from what its family did on this class.
+     */
+    fun ratings(
+        tests: Map<String, StoredResult>,
+        real: Map<String, LearnedStrategy>,
+        now: Long,
+        preset: Collection<String> = emptyList()
+    ): Map<String, Int> {
+        val evidence = LinkedHashMap<String, StrategyPosterior.Evidence>()
+        for (line in tests.keys + real.keys) evidence[line] = StrategyPosterior.evidence(tests[line], real[line], now)
+        val priors = StrategyPosterior.priors(evidence, preset)
         val out = LinkedHashMap<String, Int>()
-        for (line in tests.keys + real.keys) {
-            rate(tests[line], real[line], now)?.let { out[line] = it }
+        for (line in evidence.keys) {
+            StrategyPosterior.rate(tests[line], real[line], priors.getValue(line), now)?.let { out[line] = it }
         }
         return out
     }

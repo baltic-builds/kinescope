@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import com.kinescope.desktop.core.Autostart
 import androidx.compose.ui.unit.dp
 import com.kinescope.app.BypassVpnController
 import com.kinescope.desktop.core.AppServices
@@ -80,28 +82,59 @@ fun HomeScreen(onOpenLogs: () -> Unit) {
         HomeStatus.FAILED -> t.dotBad
     }
 
-    PageColumn {
-        PageHeader(Str("home_bypass_title")) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                StatusDot(dot, pulsing = model.status == HomeStatus.ACTIVE)
-                Text(statusText, style = secondaryStyle(14), maxLines = 1)
-            }
-        }
+    val seeding by com.kinescope.desktop.core.Tools.seeding.collectAsState()
+    val current = rows.firstOrNull { it.line == bypass.activeLine() } ?: rows.firstOrNull()
+    var autostart by remember { mutableStateOf(if (Autostart.isSupported()) Autostart.isEnabled() else false) }
+    val tapHint = when (model.status) {
+        HomeStatus.OFF -> Str("home_power_tap_on")
+        HomeStatus.SETUP -> Str("home_setup_hint")
+        HomeStatus.ACTIVE -> Str("home_power_tap_off")
+        HomeStatus.SEARCHING, HomeStatus.STARTING -> Str("home_power_tap_stop")
+        HomeStatus.FAILED -> Str("home_power_tap_retry")
+    }
 
+    PageColumn {
+        PageHeader(Str("home_bypass_title"))
+
+        // Patch 90: the dashboard. The big round button is the one control; the status, the strategy in use and the service sit under it.
         FluentCard {
-            when (model.primary) {
-                HomePrimary.ENABLE -> {
-                    Text(Str("home_enable_hint"), style = secondaryStyle(14))
-                    PrimaryButton(onClick = { message = null; Thread { message = bypass.watchYouTube()?.let { Str(it) } }.start() }, large = true) {
-                        Text(Str("home_enable_route"))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                PowerButton(
+                    look = powerLook(model.status),
+                    description = statusText,
+                    enabled = !seeding || model.status != HomeStatus.OFF
+                ) {
+                    message = null
+                    when (powerTap(model.status)) {
+                        PowerTap.ENABLE -> Thread { message = bypass.watchYouTube()?.let { Str(it) } }.start()
+                        PowerTap.SETUP_AND_ENABLE -> bypass.setUpAndEnable()
+                        PowerTap.TURN_OFF -> Thread { bypass.stopAll() }.start()
+                        PowerTap.STOP_CHECK -> bypass.stopSearch()
+                        PowerTap.CANCEL_START -> Thread { bypass.stopAll() }.start()
+                        PowerTap.RETRY -> bypass.setUpAndEnable()
                     }
                 }
-                HomePrimary.SETUP_AND_ENABLE -> {
-                    Text(Str("home_setup_hint"), style = secondaryStyle(14))
-                    PrimaryButton(onClick = { message = null; bypass.setUpAndEnable() }, large = true) { Text(Str("home_setup_enable")) }
+            }
+            Text(statusText, style = MaterialTheme.typography.titleMedium, color = t.text, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            Text(
+                if (seeding && model.status == HomeStatus.OFF) Str("home_preparing_tools") else tapHint,
+                style = secondaryStyle(14), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
+            )
+            if (model.status == HomeStatus.ACTIVE && current != null) {
+                Text(strategySummary(current), style = secondaryStyle(), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            }
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                ServiceChip("YouTube", dot)
+                SubtleButton(onClick = { bypass.startRefresh() }, enabled = model.refreshEnabled) {
+                    FluentGlyph(FluentIcon.REFRESH, tint = t.accent, size = 16.dp)
+                    Text(Str("home_refresh"))
                 }
-                HomePrimary.WATCH -> {
-                    // Never full width: as wide as its content, at most 60% of the card.
+            }
+
+            if (model.primary == HomePrimary.WATCH) {
+                // Never full width: as wide as its content, at most 60% of the card.
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Box(Modifier.fillMaxWidth(FluentSpacing.CTA_MAX_WIDTH_SHARE)) {
                         PrimaryButton(onClick = { message = null; Thread { message = bypass.watchYouTube(forceOpen = true)?.let { Str(it) } }.start() }, large = true) {
                             FluentGlyph(FluentIcon.PLAY, tint = t.onAccent, size = 20.dp)
@@ -109,7 +142,6 @@ fun HomeScreen(onOpenLogs: () -> Unit) {
                         }
                     }
                 }
-                HomePrimary.RETRY, HomePrimary.NONE -> Unit
             }
 
             if (model.showProgress) {
@@ -135,25 +167,9 @@ fun HomeScreen(onOpenLogs: () -> Unit) {
                     }
                 }) { Text(Str("home_proxy_copy")) }
             }
-
-            if (model.showStop) {
-                SubtleButton(onClick = { if (search.running && !route.active) bypass.stopSearch() else Thread { bypass.stopAll() }.start() }) {
-                    Text(
-                        Str(
-                            when {
-                                route.active -> "home_turn_off"
-                                search.running -> "home_stop_check"
-                                else -> "home_cancel"
-                            }
-                        )
-                    )
-                }
-            }
         }
 
-        if (model.showStrategyCard) {
-            val inUseLine = bypass.activeLine()
-            val current = rows.firstOrNull { it.line == inUseLine } ?: rows.first()
+        if (model.showStrategyCard && current != null) {
             FluentCard {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     StatusDot(qualityColor(strategyQuality(current.rating)), pulsing = false, dotSize = 5.dp)
@@ -162,17 +178,14 @@ fun HomeScreen(onOpenLogs: () -> Unit) {
                         Text(Str("home_change"))
                         FluentGlyph(if (strategiesOpen) FluentIcon.CHEVRON_UP else FluentIcon.CHEVRON_DOWN, tint = t.textSecondary, size = 16.dp)
                     }
-                    FluentIconButton(FluentIcon.REFRESH, tooltip = Str("home_refresh_tooltip"), onClick = { bypass.startRefresh() }, enabled = model.refreshEnabled)
                 }
+                ToggleRow(Str("home_auto_strategy"), automatic, model.strategyEditable) {
+                    bypass.setAutomatic(it)
+                    automatic = bypass.isAutomatic()
+                }
+                if (Autostart.isSupported()) ToggleRow(Str("settings_autostart"), autostart, true) { autostart = Autostart.set(it) && it }
                 AnimatedVisibility(visible = strategiesOpen) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 8.dp)) {
-                            KinescopeSwitch(checked = automatic, enabled = model.strategyEditable, onCheckedChange = {
-                                bypass.setAutomatic(it)
-                                automatic = bypass.isAutomatic()
-                            })
-                            Text(Str("home_auto_strategy"), style = MaterialTheme.typography.bodyMedium, color = t.text, modifier = Modifier.weight(1f))
-                        }
                         rows.take(MAX_ROWS).forEach { row ->
                             StrategyRowView(row, selected = row.line == current.line, enabled = model.strategyEditable) {
                                 bypass.pinStrategy(row.line)
@@ -193,6 +206,29 @@ fun HomeScreen(onOpenLogs: () -> Unit) {
 }
 
 private const val MAX_ROWS = 12
+
+/** Patch 90: a small pill with a status dot and the name of the service the access is for. */
+@Composable
+private fun ServiceChip(label: String, dot: Color) {
+    val t = Fluent.tokens
+    Row(
+        Modifier.clip(RoundedCornerShape(16.dp)).background(t.controlFill).padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        StatusDot(dot, pulsing = false, dotSize = 4.dp)
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = t.text)
+    }
+}
+
+/** Patch 90: a switch and its label on one line (the same pattern as Settings). */
+@Composable
+private fun ToggleRow(label: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        KinescopeSwitch(checked = checked, enabled = enabled, onCheckedChange = onChange)
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = Fluent.tokens.text, modifier = Modifier.weight(1f))
+    }
+}
 
 @Composable
 private fun qualityColor(q: StrategyQuality): Color {
@@ -268,7 +304,7 @@ private fun FailedPanel(detail: String, onTryAgain: () -> Unit, onOpenLogs: () -
             val version = System.getProperty("kinescope.version") ?: "0.0.0"
             runCatching {
                 java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(
-                    java.awt.datatransfer.StringSelection(StrategyReports.full(AppServices.context, version)),
+                    java.awt.datatransfer.StringSelection(StrategyReports.record(AppServices.context, version)),
                     null
                 )
                 copied = true

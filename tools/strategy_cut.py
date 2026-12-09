@@ -35,6 +35,10 @@ TOP_MIN_LOWER = 0.5
 DENY_MIN_FAILS = 4  # failed tests + real failures, summed over every report and class, with no success anywhere
 
 
+# Patch 88 (fmt=3): the one simple record, `net=wifi ok=3 fail=1 s=<strategy>` (a stall is already counted as a failure).
+SIMPLE = re.compile(r"net=(\w+) ok=(\d+) fail=(\d+) s=(.*)$")
+
+
 def text_of(path):
     if path.lower().endswith(".docx"):
         with zipfile.ZipFile(path) as z:
@@ -59,6 +63,11 @@ def parse(text):
         if m:
             net, ok, fail, st, s = m.groups()
             rows.append(dict(net=net, tests=int(ok) + int(fail), tests_ok=int(ok), real_ok=0, real_bad=0, stall=int(st), s=s.strip()))
+            continue
+        m = SIMPLE.match(line)
+        if m:
+            net, ok, fail, s = m.groups()
+            rows.append(dict(net=net, tests=int(ok) + int(fail), tests_ok=int(ok), real_ok=0, real_bad=0, stall=0, s=s.strip()))
     return rows
 
 

@@ -23,7 +23,11 @@ object AppServices {
     private var lock: FileLock? = null
     private var lockFile: RandomAccessFile? = null
 
-    /** True when no other copy of the app is running (a lock file in the data folder; released when the process ends). */
+    /**
+     * True when no other copy of the app is running (a lock file in the data folder; released when the process ends).
+     * Patch 87: a second launch no longer exits in silence: `Main.kt` asks the running copy to show its window ([InstanceSignal]) and says so
+     * when that copy does not answer.
+     */
     fun acquireSingleInstance(dir: File = com.kinescope.desktop.platform.AppDirs.root): Boolean {
         return try {
             val raf = RandomAccessFile(File(dir, "app.lock"), "rw")
@@ -45,7 +49,12 @@ object AppServices {
         context = com.kinescope.desktop.platform.DesktopContext()
         AppLog.init(context)
         DesktopSettings.applyLanguage(context)
-        Tools.seed(version)
+        // Patch 88: a new version puts the whole bundled strategy list on offer at once and starts the strategy record again.
+        DpiStrategyStore.adoptVersion(context, version)
+        com.kinescope.app.DpiLedgerStore.resetIfNewVersion(context, version)
+        StartupLog.note("core up")
+        // Patch 87: the copy of the bundled programs runs in the background; the window does not wait for it.
+        Tools.seedInBackground(version)
         NetClassWatcher.start(context)
         DpiStrategyStore.seedStartingChains(context)
         downloads = DownloadManager(context) { title, text -> notifier(title, text) }
@@ -54,7 +63,9 @@ object AppServices {
         AppLog.i("App", "started v=$version os=${System.getProperty("os.name")} ${System.getProperty("os.version")}")
         // Patch 79: the phone's rule (LaunchUpdatePolicy): the first launch and a launch on a network not updated on yet refresh the
         // strategy list and yt-dlp and then test the strategies; a known network runs nothing. Off the UI thread: it runs `netsh`.
+        StartupLog.note("services up")
         Thread({
+            Tools.awaitReady()
             val started = runCatching { bypass.launchUpdateIfDue() }.getOrDefault(false)
             if (!started) bypass.maintenanceIfDue()
         }, "launch-update").apply { isDaemon = true }.start()

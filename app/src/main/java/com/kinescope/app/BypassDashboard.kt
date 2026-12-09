@@ -243,34 +243,51 @@ internal fun BypassDashboard(
                     .padding(horizontal = 20.dp, vertical = 22.dp)
             ) {
                 val setupMessage = search.resultMessageRes?.takeIf { it in SETUP_MESSAGES }
-                Row(verticalAlignment = Alignment.Top) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(
-                                when (model.headline) {
-                                    DashHeadline.CHECKING -> R.string.dash_headline_checking
-                                    DashHeadline.SETUP -> R.string.dash_headline_setup
-                                    DashHeadline.ON -> R.string.dash_headline_on
-                                    DashHeadline.OFF -> R.string.dash_headline_off
-                                }
-                            ),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = palette.primary
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = when (model.headline) {
-                                DashHeadline.CHECKING -> stringResource(R.string.dash_sub_checking)
-                                DashHeadline.SETUP -> stringResource(setupMessage ?: R.string.dash_sub_setup)
-                                DashHeadline.ON, DashHeadline.OFF -> waysReadyText(prefs)
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.secondary
-                        )
+                // Patch 90: the big round button first (one control, one meaning per state, see dashPower), then the headline and the line
+                // under it, centred, then the refresh button.
+                val power = dashPower(model, tunnel.errorRes != null)
+                val headlineText = stringResource(
+                    when (model.headline) {
+                        DashHeadline.CHECKING -> R.string.dash_headline_checking
+                        DashHeadline.SETUP -> R.string.dash_headline_setup
+                        DashHeadline.ON -> R.string.dash_headline_on
+                        DashHeadline.OFF -> R.string.dash_headline_off
                     }
-                    // Patch 56: the refresh button, top right: it checks five random ways now.
-                    if (model.showRefresh) {
-                        Spacer(modifier = Modifier.width(8.dp))
+                )
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    PowerCircle(state = power, description = headlineText) {
+                        when (power.tap) {
+                            DashTap.START_CHECK -> startCheck()
+                            DashTap.STOP_CHECK -> DpiSearchService.stop(context)
+                            DashTap.OPEN_APP -> onOpenApp()
+                            DashTap.STOP_TUNNEL -> onStopTunnel()
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = headlineText,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = palette.primary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = when (model.headline) {
+                        DashHeadline.CHECKING -> stringResource(R.string.dash_sub_checking)
+                        DashHeadline.SETUP -> stringResource(setupMessage ?: R.string.dash_sub_setup)
+                        DashHeadline.ON, DashHeadline.OFF -> waysReadyText(prefs)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.secondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                // Patch 56: the refresh button: it checks five random ways now.
+                if (model.showRefresh) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         RefreshButton(enabled = model.refreshEnabled, palette = palette, onClick = startRefresh)
                     }
                 }

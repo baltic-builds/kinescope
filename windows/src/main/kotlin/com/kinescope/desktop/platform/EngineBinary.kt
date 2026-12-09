@@ -9,6 +9,8 @@ import java.io.File
 object EngineBinary {
     fun file(): File {
         System.getProperty("kinescope.ciadpi")?.takeIf { it.isNotBlank() }?.let { return File(it) }
+        // Patch 87: the tools are copied in the background after the window is up; the engine is not looked for before that is done.
+        com.kinescope.desktop.core.Tools.awaitReady()
         return File(AppDirs.tools, "ciadpi.exe")
     }
 }

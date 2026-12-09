@@ -30,6 +30,10 @@ during trips.
   (manual install/testing on a real phone afterwards is fine and
   expected).
 
+## Vocabulary of user-facing text (patch 89)
+
+The person reads "the download tool" (never "yt-dlp"), "the access service" and "YouTube access" (never "bypass" or "DPI"), "the connection" (never "tunnel") and "the app". Code, logs, file names and developer documents keep the technical names; `strings.xml` (both apps, both languages) does not, and `DocumentationTest.userFacingTextHasNoTechnicalPartNames` fails when it does. The licence texts in `THIRD_PARTY_NOTICES.md` keep the real names of the programs (the licences require it).
+
 ## Current state
 See `ROADMAP.md` for what is still open and `HANDOFF.md` for the
 current state, architecture and file map. **Read `HANDOFF.md` first** if you're starting a

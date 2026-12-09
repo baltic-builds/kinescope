@@ -125,8 +125,8 @@ fun SettingsScreen(onOpenLogs: () -> Unit) {
                 SecondaryButton(onClick = {
                     updating = true
                     Thread {
-                        val result = Tools.updateYtDlp()
-                        versions = "yt-dlp " + (Tools.ytDlpVersion() ?: "?") + (result?.let { "\n$it" } ?: "")
+                        Tools.updateYtDlp()
+                        versions = Str("settings_tool_version", Tools.ytDlpVersion() ?: "?")
                         updating = false
                     }.start()
                 }, enabled = !updating) { Text(Str("settings_update_ytdlp")) }

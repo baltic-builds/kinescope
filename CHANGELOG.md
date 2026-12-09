@@ -12,6 +12,60 @@ Patches are cumulative and applied in order (01, 02, 03, ...). See each
 patch's own `.py` script for the exact, idempotent, exact-match-guarded
 edits it makes.
 
+## Patch 91 -- Router v2, part 1: a Beta posterior per class and strategy, adaptive quarantine, history that survives a version
+
+From the review of the router by a stronger model (30 questions, `ROUTER_QUESTIONS.md`). Only the parts that change the rating and the memory are in; the parts that need new probes or a device are in ROADMAP.
+
+- **One rating, one scale (`StrategyPosterior`).** The blend of two ratings with two half-lives is replaced by a discounted Beta posterior per class and strategy. Prior: a line of the class's preset starts at mean 0.62 with weight 3, any other at the pooled mean of its family on this class (`StrategyCluster`) shrunk to 0.5, weight 1. Evidence: a test adds `2s` successes and `2(1-s)` failures, real use its weights, all fading towards the prior with ONE half-life of 8 days, the sum capped at 20 so hundreds of successes cannot outvote a break. Ranking by the lower quantile (mean minus 0.5 standard deviations; the review suggested 0.84, which made a passed test of 70 ineligible); the rating stays 0-100, so every threshold keeps its meaning. A failure now counts once in the evidence (it used to count double); its cost is in the quantile.
+- **Real-use memory (`StrategyMemory`).** One success per strategy per 30 minutes is counted (a long video no longer inflates the record); two failures in a row of a strategy that was doing well cut its positive evidence to a quarter (a rule push, not bad luck). Three fields were added to the stored row (failure streak, last failure, last counted success); rows written before still read.
+- **Adaptive quarantine (`QuarantinePolicy`).** 10 min, 30 min, 2 h, then 6 h for every failure in a row; one level is forgiven per quiet 24 h; a success resets it.
+- **The priority bonus is gone** (`StrategyPriority.BONUS = 0`): the preset is the prior now, which also works at a cold start where a bonus on a rating did nothing.
+- **Families (`StrategyCluster`).** The key is the leading method plus three flags. The full method set plus a step bucket, as suggested, gave 54 families for the 59 bundled lines (they are long chains) and carried no information; the leading method gives 24.
+- **History that survives a version.** The Strategies report still starts again after every new version (patch 88), but the cleared record is added, halved, to a history that feeds the cold-start order and the tie-break (`DpiLedgerStore.loadHistory`), so a version no longer makes a class forget which strategies worked.
+- **Tests.** `StrategyPosteriorTest`, `StrategyClusterTest`, `StrategyRatingTest` rewritten, the memory, robustness and priority tests adjusted, a history test in `VersionResetTest`.
+
+Sandbox: the shared core compiled and 465 tests ran green (kotlinc, JUnit); the Android-only glue (`DpiStrategyStore` is shared; nothing Compose) was compiled as part of that. Nothing ran on a device, and no tester data was available to calibrate the numbers (the preset prior, the half-life, the cap, the quantile).
+
+## Patch 90 -- Home as a dashboard: the big round power button (both apps)
+
+- **Windows Home.** A large round button (power symbol on a circle) opens the screen; under it the status in plain words ("YouTube access is on / off"), what a tap does, the strategy in use while on, a "YouTube" chip with its status dot and the Refresh action, then "Watch YouTube" while access is on. The strategy card keeps the one-line summary and the list behind "Change" and now shows the "Choose the strategy automatically" and "Start with Windows" switches (the same settings as in Settings, nothing new). While the app's tools are still being copied (patch 87) the button is disabled and Home says so. The old Enable / Turn off / Cancel buttons are gone: the circle does each of them (`powerTap`: enable, set up and enable, turn off, stop the check, cancel the start, retry).
+- **Phone Home.** The same circle at the top of the card (`PowerCircle.kt`, `dashPower`): checks the ways while nothing is set up, starts access and opens the chosen app, stops a check, turns access off; red after a failed start. "Watch YouTube" and the status bar stay below it; the headline and the line under it are centred and the refresh button sits under them.
+- **Left out on purpose.** Everything in the reference screenshot that this product does not have (game and messenger modes, support button, check-time line).
+- **Strings.** Windows: the status lines say "YouTube access is on / off"; five new tap hints and "preparing tools"; six unused strings removed.
+- **Tests.** `PowerButtonTest` (Windows), two in `BypassDashboardTest`.
+
+Sandbox: the pure rules and the existing tests ran green with kotlinc and JUnit (450). The Compose code of both apps (`PowerButton.kt`, `PowerCircle.kt`, `HomeScreen.kt`, `BypassDashboard.kt`) was only syntax-checked: Gradle, a screen and a device were not available.
+
+## Patch 89 -- Plain words instead of technical names (both apps, both languages)
+
+- **Vocabulary.** "yt-dlp" is "the download tool"; "bypass" and "DPI" are "the access service" / "YouTube access"; "tunnel" is "the connection"; "engine" is "service". 37 texts on the phone, 7 on Windows (English and Russian) were rewritten; Windows Settings shows "Tool version: x" instead of the raw output of the update command, and the runner's start error says "The download tool could not start". Strategies keep their name (the person already uses it), and the sentence that Kinescope does not bypass DRM keeps its verb.
+- **Guard.** `DocumentationTest.userFacingTextHasNoTechnicalPartNames` fails when a technical name returns to any of the four string files; the rule is in `CLAUDE.md`. Licence notices keep the real names.
+- **Not changed on purpose.** Log lines, the diagnostic report, file and class names, notification channel ids and developer documents.
+
+Sandbox: all four string files scanned and `DocumentationTest` run with kotlinc and JUnit; the Windows tests ran green. Nothing was looked at on a screen.
+
+## Patch 88 -- All strategies at once, an update after every new version, one simple strategy record (both apps)
+
+- **The whole list at once.** A list downloaded by an older build (`dpi-strategies.txt`) REPLACES the bundled one and survived an app update, so a person saw the old, shorter list until "Update" was pressed. `DpiStrategyStore.adoptVersion` (called at every start with the app version) drops such a list when the version changed; the list that ships in the build, with the built-ins and the preset, is on offer from the first second (66 lines in this build: 59 bundled + 12 built-in + the preset, minus the exclusion list). The automatic update downloads the current list afterwards as before. The cause of the reported 50-vs-66 was inferred from the code, not reproduced.
+- **An update after every new version.** `UpdateReason.NEW_VERSION` (`LaunchUpdatePolicy.decide(..., newVersion)`): the first launch after the app was updated runs the update (list, download tool, strategy check) once on any network, not only on a new one; a fresh install is still `FIRST_LAUNCH`, the retry gap still applies. Android keeps the version in `LaunchUpdate`, Windows in `DesktopLaunchUpdate`. (Android already refreshed yt-dlp and the list at an update, `AppUpdate`; the Windows app does it inside the same update.)
+- **One simple record.** `StrategyShare` is the only report now (`fmt=3`): per connection class and strategy, `ok` (worked) and `fail` (did not work, a stall included), nothing else. The long report, the good/mixed/bad groups, rates, scores, `v=`/`tag=` marks and the digest are removed, with `StrategyVerdict` and its test; Logs -> Strategies has one Copy button on both apps. `tools/strategy_cut.py` reads the new lines (and still the old ones).
+- **Reset after a new version.** `DpiLedgerStore.resetIfNewVersion`: the record starts again when the app version changes. The router's ratings and chains are untouched; the ledger also feeds the cold-start order, so that order starts from the preset after a reset (`STRATEGY_ROUTER.md`).
+- **Tests.** `StrategyShareTest` rewritten, `LaunchUpdateTest` (new version), `VersionResetTest` (Windows), the cut tool's test.
+
+Sandbox: the shared core compiled and 445 tests ran green with kotlinc and JUnit; the Android files (`YtOfflineApp`, `LaunchUpdate`, `LogsScreen`, `StrategyReport`) were syntax-checked only, not compiled; nothing ran on a device.
+
+## Patch 87 -- Windows: the window opens first, a launch is never silent
+
+The first portable builds did not open on Windows 10 and printed nothing. The cause was not reproduced; three things in the code could each do it, and all three are removed.
+
+- **Window first.** `Tools.seed` (about 200 MB copied from the installation) ran before the window; with a real-time virus scanner that can take a minute. It runs in the background now (`Tools.seedInBackground`): small programs first, a temporary name then a rename, a file that is already the same is skipped, and everything that needs a program (`Tools.missing`, `EngineBinary.file`, the launch update) waits for it (`Tools.awaitReady`).
+- **No silent second launch.** A second launch used to exit without a word when the lock was taken (for example by a copy hidden in the tray, or a hung one). It now asks the running copy to show its window (`InstanceSignal`, a file in the data folder) and says so when that copy does not answer.
+- **Errors are visible.** `CrashGuard` writes every uncaught error to `%LOCALAPPDATA%\Kinescope\crash.log` and shows a window with the path for a fatal one; `startup.log` records the launch steps. Both are small and trimmed at 256 KB.
+- **Release workflow.** A step starts the packaged `Kinescope.exe --smoke` (opens the window, writes `smoke.ok`, exits): a `crash.log` fails the build and is printed, no first frame within 90 s is a warning. The ZIP carries `Kinescope-debug.bat`, which starts the app with a console.
+- **Tests.** `StartupTest` (8, Windows only).
+
+Sandbox: the core compiled and all tests ran green with kotlinc and JUnit; the workflow YAML parsed and the batch-file step ran locally. `Main.kt` was syntax-checked only; Gradle, the Compose code, the PowerShell smoke step and Windows were not run.
+
 ## Patch 86 -- HANDOFF.md names StrategyVerdict.kt
 
 Patch 85 added `StrategyVerdict.kt` without listing it in the HANDOFF.md file map, and `DocumentationTest.theHandoffFileMapNamesEverySourceFile` failed on the CI runner. The map names it now. Lesson: a new file under `app/src/main/java` needs its HANDOFF.md line in the same patch, and the app's unit tests (`testDebugUnitTest`), not only `assembleDebug`, are the check before pushing.

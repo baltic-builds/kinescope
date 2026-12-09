@@ -28,6 +28,10 @@ class CutTest(unittest.TestCase):
         self.assertEqual({"-good", "-bad"}, {r["s"] for r in rows})
         self.assertEqual(2, sc.parse(LONG1.replace("-lucky", "-bad"))[1]["tests_ok"] + 2)
 
+    def test_parses_the_simple_record_of_patch_88(self):
+        rows = sc.parse("net=wifi ok=3 fail=2 s=-d1 -s1+s\n#summary strategies=1 ok=3 fail=2\nnet=mobile ok=0 fail=4 s=-f-1")
+        self.assertEqual([(r["net"], r["tests_ok"], r["tests"], r["s"]) for r in rows], [("wifi", 3, 5, "-d1 -s1+s"), ("mobile", 0, 4, "-f-1")])
+
     def test_wilson_matches_the_apps_numbers(self):
         self.assertAlmostEqual(0.788, sc.wilson_lower(10, 10), places=2)
         self.assertAlmostEqual(0.527, sc.wilson_lower(3, 3), places=2)

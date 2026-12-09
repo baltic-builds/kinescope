@@ -161,4 +161,28 @@ class BypassDashboardTest {
         assertEquals(DashPulse.IDLE, pulse(TunnelPhase.OFF, error = false))
         assertEquals(DashPulse.IDLE, pulse(TunnelPhase.STARTING, error = false))
     }
+
+    @Test
+    fun theRoundButtonMeansOneThingInEachState() {
+        fun power(i: BypassDashInputs) = dashPower(bypassDashboardModel(i), i.tunnelError)
+        // Nothing verified: it checks the ways.
+        assertEquals(DashPowerState(DashPower.IDLE, DashTap.START_CHECK, true), power(inputs(ways = 0)))
+        // A visible check: it stops it.
+        assertEquals(DashPowerState(DashPower.BUSY, DashTap.STOP_CHECK, true), power(inputs(searching = true)))
+        // Ready: it starts access and opens the app.
+        assertEquals(DashPower.IDLE, power(inputs()).look)
+        assertEquals(DashTap.OPEN_APP, power(inputs()).tap)
+        // Starting and on: it turns access off.
+        assertEquals(DashPowerState(DashPower.BUSY, DashTap.STOP_TUNNEL, true), power(inputs(tunnel = TunnelPhase.STARTING)))
+        assertEquals(DashPowerState(DashPower.ON, DashTap.STOP_TUNNEL, true), power(inputs(tunnel = TunnelPhase.ACTIVE, flow = FlowVerdict.FLOWING)))
+        // A failed start shows red and tries again.
+        assertEquals(DashPower.FAILED, power(inputs(error = true)).look)
+        assertEquals(DashTap.OPEN_APP, power(inputs(error = true)).tap)
+    }
+
+    @Test
+    fun theRoundButtonIsDisabledWhileADownloadNeedsTheEngineForACheck() {
+        val busy = inputs(ways = 0, downloads = 1)
+        assertEquals(bypassDashboardModel(busy).checkEnabled, dashPower(bypassDashboardModel(busy), false).enabled)
+    }
 }

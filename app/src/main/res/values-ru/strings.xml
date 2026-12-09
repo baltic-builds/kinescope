@@ -34,7 +34,7 @@
     <string name="notification_progress">Загрузка: %1$d%%</string>
 
     <string name="error_no_internet">Нет подключения к интернету</string>
-    <string name="error_youtube_verification">YouTube запросил дополнительную проверку. Kinescope уже обновил yt-dlp и попробовал резервные режимы. Войдите в YouTube в настройках или повторите позже через домашнее подключение.</string>
+    <string name="error_youtube_verification">YouTube запросил дополнительную проверку. Kinescope уже обновил инструмент загрузки и попробовал резервные режимы. Войдите в YouTube в настройках или повторите позже через домашнее подключение.</string>
     <string name="error_private_video">Это приватное видео.</string>
     <string name="error_age_restricted">Для этого видео требуется подтверждение возраста. Войдите в YouTube в настройках и повторите попытку.</string>
     <string name="error_video_unavailable">Видео недоступно: оно могло быть удалено, заблокировано в регионе или ссылка неверна.</string>
@@ -69,13 +69,13 @@
     <string name="settings_youtube_account">Аккаунт YouTube</string>
     <string name="downloads_subfolder">Папка внутри Downloads</string>
     <string name="storage_hint">Новые файлы сохраняются в Downloads/%1$s. Уже загруженные файлы при смене папки не перемещаются.</string>
-    <string name="extractor_hint">Все загрузки выполняет yt-dlp. Kinescope использует канал nightly, чтобы быстрее получать исправления после изменений на стороне YouTube или Instagram.</string>
+    <string name="extractor_hint">Все загрузки выполняет инструмент загрузки. Kinescope берёт его самую свежую версию, чтобы быстрее получать исправления после изменений на стороне YouTube или Instagram.</string>
     <string name="last_updated_never">Последнее обновление: никогда</string>
     <string name="last_updated">Последнее обновление: %1$s</string>
-    <string name="check_for_update">Проверить обновление yt-dlp</string>
+    <string name="check_for_update">Проверить обновление инструмента</string>
     <string name="update_checking">Проверяем…</string>
-    <string name="update_done">yt-dlp обновлён.</string>
-    <string name="update_current">Установлена актуальная версия yt-dlp.</string>
+    <string name="update_done">Инструмент обновлён.</string>
+    <string name="update_current">Установлена актуальная версия инструмента.</string>
     <string name="update_failed">Не удалось проверить обновление: %1$s</string>
 
     <string name="youtube_session_saved">Сессия YouTube сохранена на этом устройстве.</string>
@@ -84,7 +84,7 @@
     <string name="youtube_sign_in_action">Войти в YouTube</string>
     <string name="session_refresh">Обновить сессию</string>
     <string name="session_sign_out">Выйти</string>
-    <string name="youtube_login_instructions">Войдите на настоящей странице YouTube ниже, затем нажмите «Использовать эту сессию». Cookies хранятся только во внутреннем хранилище Kinescope и передаются yt-dlp только при загрузках с YouTube.</string>
+    <string name="youtube_login_instructions">Войдите на настоящей странице YouTube ниже, затем нажмите «Использовать эту сессию». Cookies хранятся только во внутреннем хранилище Kinescope и передаются инструменту загрузки только при загрузках с YouTube.</string>
     <string name="session_use">Использовать эту сессию</string>
     <string name="youtube_session_captured">Сессия YouTube сохранена.</string>
     <string name="youtube_session_capture_uncertain">Kinescope не обнаружил авторизованную сессию. Завершите вход в YouTube и повторите попытку.</string>
@@ -125,7 +125,7 @@
     <string name="error_duplicate_job">Это видео уже находится в очереди или ожидает повторной попытки.</string>
     <string name="error_unsupported_link">Вставьте ссылку на видео, Shorts или трансляцию YouTube, ссылку youtu.be либо ссылку на Instagram Reel. Профили и истории не поддерживаются.</string>
 
-    <string name="update_waiting_for_idle">Ждём завершения текущей загрузки, затем обновим yt-dlp…</string>
+    <string name="update_waiting_for_idle">Ждём завершения текущей загрузки, затем обновим инструмент…</string>
     <string name="personal_use_notice">Скачивайте только тот контент, который вы вправе сохранять. Kinescope не обходит ограничения доступа или DRM.</string>
     <string name="powered_by">powered by ephedrine</string>
     <!-- Patch 77: the small signature next to the app name in the Home title bar (a name, not translated). -->
@@ -140,9 +140,9 @@
     <string name="library_empty">Сохранённых загрузок пока нет.</string>
     <string name="library_untitled">(без названия)</string>
 
-    <string name="bypass_title">Обход блокировок сети</string>
+    <string name="bypass_title">Служба доступа</string>
     <string name="bypass_description">Сначала проверьте стратегию. Когда рабочий способ найден, Kinescope сможет использовать его для загрузок и для приложения YouTube. Это не скрывает ваше местоположение — только помогает обойти блокировки в этой сети.</string>
-    <string name="bypass_enable">Использовать обход для загрузок</string>
+    <string name="bypass_enable">Использовать службу доступа для загрузок</string>
     <string name="bypass_find">Проверить стратегии</string>
     <string name="bypass_find_progress">Проверка стратегии %1$d из %2$d…</string>
     <string name="bypass_stop_search">Остановить поиск</string>
@@ -163,27 +163,27 @@
 <string name="bypass_verified_at">Проверено: %1$s</string>
 <string name="bypass_test_first_hint">Kinescope сам проверит это один раз при первом открытии этого экрана. Вы можете запустить проверку снова в любой момент.</string>
 <string name="bypass_enable_locked">Станет доступно, когда стратегия пройдёт проверку.</string>
-<string name="bypass_youtube_active">Обход для YouTube активен</string>
+<string name="bypass_youtube_active">Доступ к YouTube включён</string>
 <string name="bypass_home_hint">Смотрите YouTube, даже если он заблокирован</string>
 <string name="bypass_quick_action">Смотреть YouTube</string>
 <string name="bypass_starting_short">Запуск…</string>
-<string name="bypass_need_test">Сначала проверьте обход в настройках.</string>
+<string name="bypass_need_test">Сначала проверьте стратегии в настройках.</string>
 <string name="bypass_vpn_permission_denied">Разрешение Android VPN не предоставлено.</string>
-<string name="bypass_vpn_no_verified_strategy">Перед запуском YouTube проверьте обход.</string>
+<string name="bypass_vpn_no_verified_strategy">Перед запуском YouTube проверьте стратегии.</string>
 <string name="bypass_vpn_youtube_missing">Выбранное приложение не установлено. Выберите другое в настройках.</string>
-<string name="bypass_vpn_engine_failed">Не удалось запустить обход.</string>
+<string name="bypass_vpn_engine_failed">Не удалось запустить службу доступа.</string>
 <string name="bypass_vpn_no_route">Это подключение вообще не соединяется с YouTube, поэтому ни одна стратегия не поможет. Проверьте, что мобильный интернет или Wi-Fi работает, и повторите.</string>
-<string name="bypass_search_no_route">Проверить стратегии не удалось: это подключение вообще не соединяется с YouTube, дело не в обходе. Проверьте интернет и повторите.</string>
-<string name="bypass_vpn_tunnel_failed">Не удалось запустить локальный туннель YouTube.</string>
-<string name="bypass_notification_channel">Обход YouTube</string>
-<string name="bypass_notification_title">Kinescope · Обход</string>
+<string name="bypass_search_no_route">Проверить стратегии не удалось: это подключение вообще не соединяется с YouTube, и стратегии тут не помогут. Проверьте интернет и повторите.</string>
+<string name="bypass_vpn_tunnel_failed">Не удалось запустить локальное соединение для YouTube.</string>
+<string name="bypass_notification_channel">Доступ к YouTube</string>
+<string name="bypass_notification_title">Kinescope · Доступ</string>
 <string name="bypass_notification_starting">Запуск локальной маршрутизации YouTube…</string>
-<string name="bypass_notification_active">YouTube работает через локальный обход.</string>
+<string name="bypass_notification_active">YouTube работает через локальную службу доступа.</string>
 <string name="bypass_search_notification_title">Kinescope · Проверка соединения</string>
 <string name="bypass_search_notification_starting">Запуск проверки…</string>
 <string name="bypass_notification_update">Обновить</string>
 <string name="cd_remove_download">Удалить загрузку</string>
-    <string name="bypass_wait_download">Дождитесь окончания текущей загрузки, прежде чем тестировать или менять обход.</string>
+    <string name="bypass_wait_download">Дождитесь окончания текущей загрузки, прежде чем тестировать или менять службу доступа.</string>
     <!-- Patch 33 -->
     <string name="status_waiting_for_check">Ждём окончания проверки сети…</string>
     <string name="status_preparing_download">Готовим загрузку…</string>
@@ -196,13 +196,11 @@
     <!-- Patch 62: раздел «Стратегии» экрана журнала и полная проверка. -->
     <string name="logs_tab_log">Журнал</string>
     <string name="logs_tab_strategies">Стратегии</string>
-    <string name="copy_strategy_report">Скопировать полный отчёт</string>
-    <string name="strategy_report_copied">Результаты стратегий скопированы</string>
-    <string name="strategy_report_hint">Все стратегии, которые это устройство проверяло или использовало, в трёх группах: хорошие, смешанные и плохие, с числом успехов и неудач. Скопируйте список и отправьте, чтобы сравнить устройства; в полном отчёте есть все цифры.</string>
-    <string name="copy_strategy_share">Скопировать список хороших и плохих</string>
-    <string name="strategy_share_copied">Список хороших и плохих скопирован</string>
+    <string name="strategy_report_hint">Все стратегии, которые пробовало это устройство, и сколько раз каждая сработала и не сработала. Запись начинается заново после каждой новой версии приложения.</string>
+    <string name="copy_strategy_share">Скопировать запись</string>
+    <string name="strategy_share_copied">Запись скопирована</string>
     <string name="dash_full_progress">Полная проверка · проверено %1$d из %2$d · хороших: %3$d</string>
-    <string name="error_verification_vpn">YouTube просит подтвердить, что вы не робот. Через VPN это случается часто. Отключите VPN, используйте встроенный обход и повторите попытку.</string>
+    <string name="error_verification_vpn">YouTube просит подтвердить, что вы не робот. Через VPN это случается часто. Отключите VPN, используйте встроенную службу доступа и повторите попытку.</string>
     <!-- Patch 35 -->
     <string name="progress_percent_speed">%1$.0f%% · %2$s</string>
     <string name="progress_percent_only">%1$.0f%%</string>
@@ -232,7 +230,7 @@
     <string name="instagram_login_warning">Нужна для большинства Reels: Instagram больше не отдаёт их анонимным загрузчикам. Входите запасным аккаунтом, а не основным: Instagram может ограничить или заблокировать аккаунт, с которого идут автоматические загрузки. Kinescope не видит и не хранит ваш пароль; во внутреннем хранилище остаются только cookies сессии.</string>
     <string name="instagram_sign_in_action">Войти в Instagram</string>
     <string name="instagram_login_title">Вход в Instagram</string>
-    <string name="instagram_login_instructions">Войдите на настоящей странице Instagram ниже, затем нажмите «Использовать эту сессию». Cookies хранятся только во внутреннем хранилище Kinescope и передаются yt-dlp только при загрузках из Instagram.</string>
+    <string name="instagram_login_instructions">Войдите на настоящей странице Instagram ниже, затем нажмите «Использовать эту сессию». Cookies хранятся только во внутреннем хранилище Kinescope и передаются инструменту загрузки только при загрузках из Instagram.</string>
     <string name="instagram_session_captured">Сессия Instagram сохранена.</string>
     <string name="instagram_session_capture_uncertain">Kinescope не обнаружил авторизованную сессию Instagram. Завершите вход и повторите попытку.</string>
     <string name="error_instagram_login">Для этого Reel Instagram требует вход в аккаунт. Войдите в Instagram в настройках, и загрузка продолжится.</string>
@@ -251,30 +249,30 @@
     <string name="no_player_tv">Не найден видеоплеер. Установите его, например VLC или Kodi, и повторите.</string>
     <string name="web_session_unavailable">Вход здесь недоступен: на этом устройстве нет встроенного браузера.</string>
     <!-- Patch 45: the Home bypass dashboard. -->
-    <string name="dash_headline_on">Обход YouTube включён</string>
-    <string name="dash_headline_off">Обход YouTube выключен</string>
+    <string name="dash_headline_on">Доступ к YouTube включён</string>
+    <string name="dash_headline_off">Доступ к YouTube выключен</string>
     <string name="dash_headline_checking">Проверяем способы…</string>
     <string name="dash_headline_setup">Ещё не настроено</string>
     <string name="dash_sub_checking">Это может занять несколько минут. Можно выйти из приложения — проверка продолжится.</string>
-    <string name="dash_sub_setup">Проверьте, какие способы обхода блокировки работают в этой сети.</string>
+    <string name="dash_sub_setup">Проверьте, какие способы доступа к YouTube работают в этой сети.</string>
     <string name="dash_ways_ready">Готово способов: %1$d</string>
     <string name="dash_ways_ready_checked">Готово способов: %1$d · проверено %2$s</string>
     <string name="dash_just_now">только что</string>
-    <string name="dash_youtube_label">Обход ограничений</string>
-    <string name="dash_youtube_on">Туннель включён</string>
+    <string name="dash_youtube_label">Доступ к YouTube</string>
+    <string name="dash_youtube_on">Соединение включено</string>
     <string name="dash_youtube_no_answer">Приложение отправляет данные, но ответа нет</string>
     <string name="dash_way">Способ %1$d из %2$d</string>
     <string name="dash_pulse_alive">Соединение работает</string>
     <string name="dash_pulse_lost">Нет соединения</string>
-    <string name="dash_pulse_idle">Обход не подключён</string>
+    <string name="dash_pulse_idle">Служба доступа не подключена</string>
     <string name="hints_title">Как это устроено</string>
-    <string name="hint_groups">У Wi-Fi и мобильной сети свои списки способов обхода блокировки: они проверяются и ранжируются отдельно; обе группы показаны на карточке под панелью.</string>
+    <string name="hint_groups">У Wi-Fi и мобильной сети свои списки способов доступа к YouTube: они проверяются и ранжируются отдельно; обе группы показаны на карточке под панелью.</string>
     <string name="hint_first_check">Приложение обновляет способы при первом запуске, при первом запуске в мобильной сети и в каждой новой сети Wi-Fi. В знакомой сети ничего не запускается.</string>
-    <string name="hint_random_check">Раз в месяц и после обновления приложения список способов и yt-dlp обновляются сами.</string>
+    <string name="hint_random_check">Раз в месяц и после обновления приложения список способов и инструмент загрузки обновляются сами.</string>
     <string name="hint_auto">Автоматический режим берёт лучший способ и сам переключается, когда он перестаёт работать. Отключите его, чтобы выбрать способ внизу настроек.</string>
     <string name="hint_no_route">Если сеть вообще не соединяется с YouTube, приложение так и скажет, а не будет перебирать все способы. Сначала проверьте подключение.</string>
-    <string name="hint_blocked">Если все известные способы заблокированы, приложение ищет новые, пока запускается обход.</string>
-    <string name="hint_dns">DNS — «телефонная книга» интернета: он превращает имя сайта в адрес. По умолчанию обход выдаёт YouTube DNS Яндекса (77.88.8.8). Другой сервер (Cloudflare, Google, Quad9 или DNS сети) можно выбрать в Настройках, раздел «DNS для YouTube». Меняются только запросы имён у приложения YouTube, остальные программы не затрагиваются; при смене работающий обход перезапускается.</string>
+    <string name="hint_blocked">Если все известные способы заблокированы, приложение ищет новые, пока запускается служба доступа.</string>
+    <string name="hint_dns">DNS — «телефонная книга» интернета: он превращает имя сайта в адрес. По умолчанию служба доступа выдаёт YouTube DNS Яндекса (77.88.8.8). Другой сервер (Cloudflare, Google, Quad9 или DNS сети) можно выбрать в Настройках, раздел «DNS для YouTube». Меняются только запросы имён у приложения YouTube, остальные программы не затрагиваются; при смене работающая служба перезапускается.</string>
     <string name="hint_plus">Скопируйте ссылку и нажмите +: загрузка начнётся сразу с качеством и папкой по умолчанию из настроек. Повторите, чтобы добавить ещё.</string>
     <string name="dash_check_ways">Проверить способы</string>
     <string name="dash_check_progress">Проверено способов: %1$d · найдено хороших: %2$d из %3$d</string>
@@ -411,12 +409,12 @@
     <string name="dash_strategy_auto_off">Ваш выбор пробуется первым. Если он перестанет работать, приложение всё равно переключится.</string>
     <!-- Patch 58: the five-entry manual menu, visible on Home only while automatic selection is off. -->
     <string name="dash_strategy_manual">Стратегия вручную · 5 лучших для этого подключения</string>
-    <string name="dash_strategy_manual_hint">Применится при следующем запуске обхода. Если стратегия перестанет работать, приложение переключится на другую.</string>
+    <string name="dash_strategy_manual_hint">Применится при следующем запуске службы доступа. Если стратегия перестанет работать, приложение переключится на другую.</string>
     <string name="settings_youtube_app">Приложение для «Смотреть YouTube»</string>
-    <string name="youtube_app_hint">Выберите приложение, которое открывает кнопка «Смотреть YouTube» и которому обход помогает. По умолчанию это официальное YouTube; подойдёт и другое приложение для YouTube или браузер.</string>
+    <string name="youtube_app_hint">Выберите приложение, которое открывает кнопка «Смотреть YouTube» и которому помогает служба доступа. По умолчанию это официальное YouTube; подойдёт и другое приложение для YouTube или браузер.</string>
     <string name="youtube_app_default">По умолчанию</string>
     <string name="youtube_app_none">Не найдено приложений, которые открывают YouTube.</string>
-    <string name="youtube_app_note">Вступит в силу при следующем запуске обхода YouTube. Обход использует только это приложение.</string>
+    <string name="youtube_app_note">Вступит в силу при следующем запуске доступа к YouTube. Службой доступа пользуется только это приложение.</string>
     <string name="dash_tunnel_off">Выключить</string>
     <string name="queue_default_format">Формат новых загрузок</string>
     <string name="settings_library_players">Открывать файлы библиотеки в</string>
@@ -425,7 +423,7 @@
     <string name="library_players_audio">Аудио</string>
     <string name="library_players_system">Пусть выберет Android</string>
     <string name="settings_tunnel_dns">DNS для YouTube</string>
-    <string name="tunnel_dns_hint">Сервер, который ищет адреса для приложения YouTube, пока работает обход. При смене работающий обход перезапускается.</string>
+    <string name="tunnel_dns_hint">Сервер, который ищет адреса для приложения YouTube, пока работает служба доступа. При смене работающая служба перезапускается.</string>
     <string name="dns_cloudflare">Cloudflare (1.1.1.1)</string>
     <string name="dns_google">Google (8.8.8.8)</string>
     <string name="dns_quad9">Quad9 (9.9.9.9)</string>
@@ -440,7 +438,7 @@
     <string name="battery_prompt_open">Открыть настройки</string>
     <string name="battery_prompt_later">Не сейчас</string>
     <string name="settings_battery">Работа в фоне</string>
-    <string name="battery_hint">Экономия заряда может останавливать Kinescope, когда экран выключен. Отключите её для этого приложения, чтобы загрузки и обход не прерывались. На некоторых телефонах (Xiaomi, Huawei, Samsung и других) на странице приложения есть ещё отдельный переключатель батареи или автозапуска.</string>
+    <string name="battery_hint">Экономия заряда может останавливать Kinescope, когда экран выключен. Отключите её для этого приложения, чтобы загрузки и служба доступа не прерывались. На некоторых телефонах (Xiaomi, Huawei, Samsung и других) на странице приложения есть ещё отдельный переключатель батареи или автозапуска.</string>
     <string name="battery_status_ok">Экономия заряда для Kinescope отключена.</string>
     <string name="battery_status_limited">Экономия заряда может остановить Kinescope в фоне.</string>
     <string name="battery_open">Отключить экономию заряда</string>
@@ -470,5 +468,5 @@
     <string name="group_checked">Проверено %1$s</string>
     <string name="group_random_none">Случайная проверка: ещё не было</string>
     <string name="group_random">Случайная проверка %1$s: работают %2$d из %3$d</string>
-    <string name="hint_refresh">Кнопка обновления останавливает загрузки и обход, проверяет способы, пока 3 из них не подтвердятся на 85% и выше, и снова всё запускает. Рабочие попадают в список маршрутизатора.</string>
+    <string name="hint_refresh">Кнопка обновления останавливает загрузки и службу доступа, проверяет способы, пока 3 из них не подтвердятся на 85% и выше, и снова всё запускает. Рабочие попадают в список маршрутизатора.</string>
 </resources>
