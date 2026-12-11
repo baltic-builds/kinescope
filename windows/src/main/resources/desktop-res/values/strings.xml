@@ -86,6 +86,8 @@
     <string name="settings_tools_hint">The download tool, ffmpeg and the access service are part of the app. The download tool updates itself every 30 days.</string>
     <string name="settings_update_ytdlp">Update the tool now</string>
     <string name="settings_zoom">Zoom: %1$d%%</string>
+    <string name="settings_simple_graphics">Simple graphics</string>
+    <string name="settings_simple_graphics_hint">Fewer effects and a simpler way of drawing, for older computers. The drawing part applies after the app is restarted.</string>
     <string name="settings_watch">Watch YouTube</string>
     <string name="settings_watch_open">Open a browser window as soon as the route is enabled</string>
     <string name="settings_watch_hint">The browser used for “Watch YouTube”. It runs in its own profile.</string>

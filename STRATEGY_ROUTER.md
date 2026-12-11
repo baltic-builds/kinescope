@@ -310,6 +310,14 @@ The ledger (`StrategyLedger`, `DpiLedgerStore`) is cleared at the first start of
 
 **To collect a report:** Logs -> Strategies -> Copy report (or Copy good/bad list), paste into a text file or a document, send it. The long report is best-first, so a cut-off loses the worst rows, and the digest at its top is the part that survives.
 
+## 7i. The check after an install or an update (patch 92)
+
+The automatic update (`LaunchUpdate` on the phone, `DesktopLaunchUpdate` on Windows) runs a fixed chain (`UpdateChain`): the community list, then yt-dlp, then EVERY strategy of the refreshed list in the router's order, with no goal and nothing skipped but the strategy carrying the connection. It runs on a fresh install, after a new version of the app (on any network, not held back by an unfinished attempt of an older version) and on a network not seen before. Home's refresh button is a different check: random order, goal three confirmed at 85 or more, frozen and proven strategies skipped.
+
+## 7j. An outage is not a verdict (patch 93)
+
+A check that tested at least 20 strategies from at least 4 families and found at most 5 percent working is an outage (`OutageGuard`): its failed results are not recorded and nothing leaves the chain; the strategies that worked are recorded as always. Mobile data in the first report with this shape: 1 of 69 worked, every Wi-Fi winner failed. In an outage the log gets `dns-cmp` lines (`DnsCompare`) so that a poisoned or hijacked name lookup can be told from a filter no lookup change fixes.
+
 ## 8. Reachability (patch 54)
 
 A strategy only changes what is done to the TLS ClientHello after the TCP connection exists. A failure at the CONNECT stage with SOCKS reply

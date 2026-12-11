@@ -45,6 +45,7 @@ the desktop its own version. Both builds must stay green.
 | Background strategy upkeep every 30 days | Strategy list + yt-dlp refresh in the background | implemented in patch 70, not confirmed on a Windows machine |
 | Home dashboard, heartbeat, hints | Compose Desktop screens | implemented in patch 71, not confirmed on a Windows machine |
 | Home: round power button, status under it, service chip, refresh, strategy card with the automatic and start-with-Windows switches | `PowerButton.kt`, `HomeScreen.kt`, `powerTap` / `powerLook` | implemented in patch 90, not compiled by Gradle, not confirmed on a Windows machine |
+| Lighter drawing for older computers: no endless animations, stepping busy signs, Simple graphics switch (fewer effects, software renderer after a restart) | `Fluent.kt` (`FluentBusyRing`, `FluentProgress`, `fluentTween`, `FluentReveal`), `GraphicsMode.kt` | implemented in patch 94, not compiled by Gradle, not measured, not confirmed on a Windows machine |
 | Queue / Library / Settings / Logs | Compose Desktop screens | implemented in patch 71, not confirmed on a Windows machine |
 | Foreground-service notifications | System tray icon + toast notifications; closing the window keeps it running in the tray | implemented in patch 71, not confirmed on a Windows machine |
 | Phone and tablet layouts | A resizable window: navigation rail when wide, bottom bar when narrow | implemented in patch 71, not confirmed on a Windows machine |
@@ -134,6 +135,7 @@ downloads the ZIP in a browser and double-clicks without the script. On Windows 
 | 88 | Whole bundled strategy list at once (a stored list of an older build is dropped), update after every new version, one `ok`/`fail` strategy record reset per version |
 | 90 | Home as a dashboard: the big round power button (both apps), status under it, service chip, strategy card with switches |
 | 91 | Router v2, part 1: Beta posterior rating (preset and family as prior), adaptive quarantine, history that survives a version |
+| 94 | Lighter interface: no endless animations, stepping busy signs, throttled queue list, Simple graphics switch |
 
 ## Verification gates (open)
 

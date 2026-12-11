@@ -46,6 +46,16 @@ object FluentMotion {
     const val HOVER_MS = 100
     const val PRESS_SCALE = 0.98f
 
+    /**
+     * Patch 94: a "busy" sign that moves in steps, not continuously. A continuous animation redraws the whole window about 60 times a
+     * second for as long as it is on screen (a check can run for minutes), which is what an old computer feels most. A step every
+     * [RING_STEP_MS] is about eight redraws a second and still reads as "working".
+     */
+    const val RING_STEP_MS = 125L
+
+    /** Patch 94: lists that show a fast-changing flow (download progress) refresh at most this often; the last value is never lost. */
+    const val DATA_REFRESH_MS = 400L
+
     /** A hovered accent control is this much lighter (HSL lightness). */
     const val HOVER_LIGHTEN = 0.04
 }
@@ -300,4 +310,29 @@ fun powerLook(status: HomeStatus): PowerLook = when (status) {
     HomeStatus.SEARCHING, HomeStatus.STARTING -> PowerLook.BUSY
     HomeStatus.ACTIVE -> PowerLook.ON
     HomeStatus.FAILED -> PowerLook.FAILED
+}
+
+/** Patch 94: the turning ring of the round button while it is busy, as twelve arcs of which the one at the head is the brightest. */
+object FluentRing {
+    const val SEGMENTS = 12
+    const val MIN_ALPHA = 0.15f
+
+    /** The opacity of arc [index] when the head is at [step]: 1 at the head, fading along the tail to [MIN_ALPHA]. */
+    fun alpha(index: Int, step: Int, segments: Int = SEGMENTS): Float {
+        val behind = ((step - index) % segments + segments) % segments
+        return MIN_ALPHA + (1f - MIN_ALPHA) * (1f - behind.toFloat() / segments)
+    }
+}
+
+/** Patch 94: the progress bar of a job that has no percentage: a short block that moves along the track in steps. */
+object FluentBar {
+    const val STEPS = 16
+    const val BLOCK = 0.3f
+
+    /** Where the block is at [step], as fractions of the track (start, end), always inside 0..1; it slides in from the left and out to the right. */
+    fun block(step: Int): Pair<Float, Float> {
+        val at = ((step % STEPS) + STEPS) % STEPS
+        val start = -BLOCK + at.toFloat() / (STEPS - 1) * (1f + BLOCK)
+        return start.coerceIn(0f, 1f) to (start + BLOCK).coerceIn(0f, 1f)
+    }
 }

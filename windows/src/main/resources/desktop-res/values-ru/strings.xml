@@ -86,6 +86,8 @@
     <string name="settings_tools_hint">Инструмент загрузки, ffmpeg и служба доступа входят в приложение. Инструмент загрузки обновляется сам раз в 30 дней.</string>
     <string name="settings_update_ytdlp">Обновить инструмент сейчас</string>
     <string name="settings_zoom">Масштаб: %1$d%%</string>
+    <string name="settings_simple_graphics">Упрощённая графика</string>
+    <string name="settings_simple_graphics_hint">Меньше эффектов и более простой способ рисования, для старых компьютеров. Способ рисования меняется после перезапуска приложения.</string>
     <string name="settings_watch">Смотреть YouTube</string>
     <string name="settings_watch_open">Открывать окно браузера сразу после включения маршрута</string>
     <string name="settings_watch_hint">Браузер для «Смотреть YouTube». Он работает в отдельном профиле.</string>

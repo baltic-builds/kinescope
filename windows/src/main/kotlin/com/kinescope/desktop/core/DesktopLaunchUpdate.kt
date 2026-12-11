@@ -21,6 +21,7 @@ object DesktopLaunchUpdate {
     private const val PREFS = "kinescope_launch_update"
     private const val KEY_KNOWN = "known"
     private const val KEY_ATTEMPT_AT = "attempt_at"
+    private const val KEY_ATTEMPT_VERSION = "attempt_version"
     private const val KEY_VERSION = "version_done"
 
     private fun appVersion(): String = System.getProperty("kinescope.version") ?: "0.0.0"
@@ -30,7 +31,8 @@ object DesktopLaunchUpdate {
     fun known(context: Context): List<String> = prefs(context).getString(KEY_KNOWN, "").orEmpty().split(',').filter { it.isNotBlank() }
 
     fun markAttempt(context: Context, at: Long = System.currentTimeMillis()) {
-        prefs(context).edit().putLong(KEY_ATTEMPT_AT, at).apply()
+        // Patch 92: the attempt remembers which version of the app made it (see LaunchUpdatePolicy.decide).
+        prefs(context).edit().putLong(KEY_ATTEMPT_AT, at).putString(KEY_ATTEMPT_VERSION, appVersion()).apply()
     }
 
     fun markDone(context: Context, key: String) {
@@ -45,7 +47,8 @@ object DesktopLaunchUpdate {
     internal fun reason(context: Context, now: Long = System.currentTimeMillis()): UpdateReason {
         // Patch 88: the first launch after the app was updated runs the update once on any network (list, download tool, strategies).
         val newVersion = prefs(context).getString(KEY_VERSION, null) != appVersion()
-        val reason = LaunchUpdatePolicy.decide(known(context), currentKey(), prefs(context).getLong(KEY_ATTEMPT_AT, 0L), now, newVersion)
+        val olderAttempt = newVersion && prefs(context).getString(KEY_ATTEMPT_VERSION, null) != appVersion()
+        val reason = LaunchUpdatePolicy.decide(known(context), currentKey(), prefs(context).getLong(KEY_ATTEMPT_AT, 0L), now, newVersion, olderAttempt)
         AppLog.i("LaunchUpdate", "plan reason=${reason.name.lowercase()} known=${known(context).size}")
         return reason
     }

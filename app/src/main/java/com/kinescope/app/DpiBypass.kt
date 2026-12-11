@@ -127,9 +127,19 @@ object DpiBypass {
         if (usable.size != results.size) {
             AppLog.w("DpiBypass", "search net=${cls.key} dropped=${results.size - usable.size} (the engine could not reach the host)")
         }
-        DpiResultsStore.save(context, cls, usable)
+        // Patch 93: a check that found almost nothing across many families says nothing about the strategies: its failures are not written down.
+        val outage = OutageGuard.isOutage(usable)
+        val recorded = if (outage) OutageGuard.recordable(usable) else usable
+        if (outage) {
+            AppLog.w(
+                "DpiBypass",
+                "search net=${cls.key} outage tested=${usable.count { it.started }} works=${usable.count { it.works }} " +
+                    "families=${usable.map { StrategyCluster.key(it.line) }.distinct().size}: failed tests not recorded"
+            )
+        }
+        DpiResultsStore.save(context, cls, recorded)
         // Patch 62: and the long record: every strategy that really started counts as one test, for good.
-        DpiLedgerStore.recordTests(context, cls, usable)
+        DpiLedgerStore.recordTests(context, cls, recorded)
         return true
     }
 

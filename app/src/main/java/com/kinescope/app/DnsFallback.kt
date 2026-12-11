@@ -159,6 +159,19 @@ internal object DnsFallback {
         return null
     }
 
+    /** Patch 93: what a public resolver answers for [host] right now (nothing remembered, nothing stored); empty when none answered. Blocking. */
+    fun publicAddresses(host: String, query: (host: String, server: String, timeoutMs: Int) -> List<Inet4Address> = ::udpQuery): List<Inet4Address> {
+        for (server in SERVERS) {
+            val found = try {
+                query(host, server, QUERY_TIMEOUT_MS)
+            } catch (e: IOException) {
+                emptyList()
+            }
+            if (found.isNotEmpty()) return found
+        }
+        return emptyList()
+    }
+
     private fun udpQuery(host: String, server: String, timeoutMs: Int): List<Inet4Address> {
         val id = (System.nanoTime() and 0xFFFF).toInt()
         val request = DnsWire.buildQuery(id, host) ?: return emptyList()

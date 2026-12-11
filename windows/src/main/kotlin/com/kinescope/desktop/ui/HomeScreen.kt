@@ -1,6 +1,5 @@
 package com.kinescope.desktop.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -145,10 +143,9 @@ fun HomeScreen(onOpenLogs: () -> Unit) {
             }
 
             if (model.showProgress) {
-                if (search.fraction != null) LinearProgressIndicator(progress = { search.fraction ?: 0f }, modifier = Modifier.fillMaxWidth())
-                else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                FluentProgress(search.fraction)
             }
-            if (model.status == HomeStatus.STARTING) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            if (model.status == HomeStatus.STARTING) FluentProgress(null)
 
             if (model.showFailedPanel) FailedPanel(
                 detail = route.errorKey?.let { Str(it) } ?: search.text,
@@ -184,7 +181,7 @@ fun HomeScreen(onOpenLogs: () -> Unit) {
                     automatic = bypass.isAutomatic()
                 }
                 if (Autostart.isSupported()) ToggleRow(Str("settings_autostart"), autostart, true) { autostart = Autostart.set(it) && it }
-                AnimatedVisibility(visible = strategiesOpen) {
+                FluentReveal(strategiesOpen) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         rows.take(MAX_ROWS).forEach { row ->
                             StrategyRowView(row, selected = row.line == current.line, enabled = model.strategyEditable) {

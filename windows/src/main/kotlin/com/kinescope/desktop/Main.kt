@@ -50,6 +50,7 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.DpSize
 import com.kinescope.desktop.core.AppServices
 import com.kinescope.desktop.core.DesktopSettings
+import com.kinescope.desktop.core.GraphicsMode
 import com.kinescope.desktop.platform.Str
 import com.kinescope.desktop.ui.HomeScreen
 import com.kinescope.desktop.ui.KinescopeIcon
@@ -89,6 +90,11 @@ fun main(args: Array<String>) {
         }
         AppServices.init(version)
         UiState.zoomPercent = DesktopSettings.zoomPercent(AppServices.context)
+        // Patch 94: "Simple graphics": the renderer is chosen once, before the first window is created.
+        val simpleGraphics = DesktopSettings.simpleGraphics(AppServices.context)
+        UiState.simpleGraphics = simpleGraphics
+        GraphicsMode.apply(simpleGraphics)
+        StartupLog.note("graphics simple=$simpleGraphics api=${System.getProperty(GraphicsMode.RENDER_PROPERTY) ?: System.getenv("SKIKO_RENDER_API") ?: "auto"}")
         runWindow(args, version)
     } catch (t: Throwable) {
         CrashGuard.fatal(version, "main", t)

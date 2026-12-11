@@ -1,11 +1,5 @@
 package com.kinescope.desktop.ui
 
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -35,7 +28,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Patch 90: the big round button at the top of Home (the power symbol on a circle). What a tap does is decided by `powerTap`, how the
- * circle looks by `powerLook`: the accent while it can be turned on, green with a slow glow while on, a turning ring while busy, red
+ * circle looks by `powerLook`: the accent while it can be turned on, green with a still glow while on, a stepping ring while busy, red
  * when it failed. One control, one meaning: the same circle turns YouTube access on, off, stops a check, or tries again.
  */
 @Composable
@@ -54,14 +47,9 @@ fun PowerButton(look: PowerLook, description: String, enabled: Boolean, onClick:
         PowerLook.FAILED -> Color.White
         else -> t.onAccent
     }
-    val glow = if (look == PowerLook.ON) {
-        rememberInfiniteTransition(label = "power").animateFloat(
-            initialValue = 0.12f,
-            targetValue = 0.30f,
-            animationSpec = infiniteRepeatable(tween(1800, easing = LinearOutSlowInEasing), RepeatMode.Reverse),
-            label = "glow"
-        ).value
-    } else 0.14f
+    // Patch 94: the glow while on is a still, slightly stronger aura (it used to pulse forever, which redrew the window about 60 times a
+    // second for as long as access was on, the most common state of the app).
+    val glow = if (look == PowerLook.ON) 0.22f else 0.14f
     val auraColor = if (look == PowerLook.BUSY) t.accent else fill
     val auraAlpha = if (hovered && enabled && look != PowerLook.ON) glow + 0.10f else glow
 
@@ -70,7 +58,7 @@ fun PowerButton(look: PowerLook, description: String, enabled: Boolean, onClick:
             drawCircle(auraColor.copy(alpha = auraAlpha), radius = size.minDimension / 2f)
         }
         if (look == PowerLook.BUSY) {
-            CircularProgressIndicator(Modifier.size(CIRCLE_SIZE + 12.dp), color = t.accent, strokeWidth = 4.dp)
+            FluentBusyRing(color = t.accent, ringSize = CIRCLE_SIZE + 12.dp)
         }
         Box(
             Modifier.size(CIRCLE_SIZE)

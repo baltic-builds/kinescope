@@ -50,6 +50,7 @@ fun SettingsScreen(onOpenLogs: () -> Unit) {
     val installedBrowsers = remember { BrowserLauncher.installed() }
     var language by remember { mutableStateOf(DesktopSettings.language(ctx)) }
     var zoom by remember { mutableStateOf(DesktopSettings.zoomPercent(ctx)) }
+    var simpleGraphics by remember { mutableStateOf(DesktopSettings.simpleGraphics(ctx)) }
     var versions by remember { mutableStateOf<String?>(null) }
     var updating by remember { mutableStateOf(false) }
 
@@ -113,6 +114,13 @@ fun SettingsScreen(onOpenLogs: () -> Unit) {
                     UiState.zoomPercent = it
                 }
             )
+            // Patch 94: fewer effects and plain drawing for older computers; the drawing part applies after a restart.
+            SwitchRow(Str("settings_simple_graphics"), simpleGraphics) {
+                simpleGraphics = it
+                DesktopSettings.setSimpleGraphics(ctx, it)
+                UiState.simpleGraphics = it
+            }
+            Text(Str("settings_simple_graphics_hint"), style = MaterialTheme.typography.bodySmall)
             SwitchRow(Str("settings_close_to_tray"), closeToTray) { closeToTray = it; DesktopSettings.setCloseToTray(ctx, it) }
             if (Autostart.isSupported()) {
                 SwitchRow(Str("settings_autostart"), autostart) { autostart = Autostart.set(it) && it }

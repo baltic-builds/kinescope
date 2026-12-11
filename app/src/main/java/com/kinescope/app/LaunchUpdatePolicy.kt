@@ -56,9 +56,18 @@ internal object LaunchUpdatePolicy {
      * [known] are the networks an update has finished on (oldest first), [current] the network now (null: no usable connection),
      * [attemptAt] when an update was last started (0 = never).
      */
-    fun decide(known: List<String>, current: String?, attemptAt: Long, now: Long, newVersion: Boolean = false): UpdateReason = when {
+    fun decide(
+        known: List<String>,
+        current: String?,
+        attemptAt: Long,
+        now: Long,
+        newVersion: Boolean = false,
+        // Patch 92: the last attempt was made by an OLDER version of the app. Its unfinished update says nothing about this version, so it
+        // must not hold back the update that an install or an update of the app is owed (it used to, for six hours).
+        attemptFromOlderVersion: Boolean = false
+    ): UpdateReason = when {
         current == null -> UpdateReason.NONE
-        attemptAt > 0L && (now - attemptAt) in 0L until RETRY_GAP_MS -> UpdateReason.NONE
+        attemptAt > 0L && !(newVersion && attemptFromOlderVersion) && (now - attemptAt) in 0L until RETRY_GAP_MS -> UpdateReason.NONE
         known.isEmpty() -> UpdateReason.FIRST_LAUNCH
         // Patch 88: a new version of the app refreshes the list, the download tool and the strategies once, even on a known network.
         newVersion -> UpdateReason.NEW_VERSION

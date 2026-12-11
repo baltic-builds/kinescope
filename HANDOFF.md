@@ -278,6 +278,9 @@ UI
 - `AppChrome.kt` -- `AppFrame` (top bar + bottom bar, or header + navigation rail; five destinations since patch 52: Home, Queue, `+`, Library, Settings), responsive column.
 - `HomeScreen.kt` -- Home: the bypass dashboard slot, the banners (errors, sign-in), the strategy groups card and the hints panel; one column, or two panes (dashboard + banners | groups + hints) on a wide window since patch 56.
 - `QueueScreen.kt` -- the download queue as its own screen (patch 52): the full list, Pause / Resume / Stop per row, the empty text; patch 64: the default-format chips at the top and a format button per row (`DownloadService.changeQuality`).
+- `GraphicsMode.kt` (Windows) -- patch 94: "Simple graphics": picks the library's software renderer before the first window when asked, never over a value the person set; the interface helpers are in `Fluent.kt` and the pure rules in `FluentSpec.kt`.
+- `OutageGuard.kt`, `DnsCompare.kt` -- patch 93: a check that finds almost nothing across many families records no failures and removes nothing from the chain; the `dns-cmp` log line compares the phone's lookup with a public resolver.
+- `UpdateChain.kt` -- patch 92: the order after an install or an update (the list, then yt-dlp, then the check of every strategy; a failed step does not stop the chain); the full pool is `RandomCheckPolicy.fullPool`.
 - `StrategyCluster.kt` -- patch 91: the family of a strategy line (leading method plus sni / auto / quic flags).
 - `StrategyPosterior.kt` -- patch 91: the Beta posterior behind every rating (preset and family as prior, one half-life, evidence cap, lower quantile) and `QuarantinePolicy` (10 min, 30 min, 2 h, 6 h).
 - `PowerCircle.kt` -- patch 90: the big round power button at the top of the Home card (one control, one meaning per state; `dashPower` in `BypassDashboardModel.kt` decides look and tap).

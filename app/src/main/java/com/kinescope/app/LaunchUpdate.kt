@@ -72,6 +72,7 @@ internal object LaunchUpdate {
     private const val PREFS = "kinescope_launch_update"
     private const val KEY_KNOWN = "known"
     private const val KEY_ATTEMPT_AT = "attempt_at"
+    private const val KEY_ATTEMPT_VERSION = "attempt_version"
     private const val KEY_VERSION = "version_done"
     private const val KEY_WIFI_NAME_ASKED = "wifi_name_asked"
 
@@ -81,7 +82,8 @@ internal object LaunchUpdate {
         prefs(context).getString(KEY_KNOWN, "").orEmpty().split(',').filter { it.isNotBlank() }
 
     fun markAttempt(context: Context, at: Long = System.currentTimeMillis()) {
-        prefs(context).edit().putLong(KEY_ATTEMPT_AT, at).apply()
+        // Patch 92: the attempt remembers which version of the app made it (see LaunchUpdatePolicy.decide).
+        prefs(context).edit().putLong(KEY_ATTEMPT_AT, at).putLong(KEY_ATTEMPT_VERSION, DpiSearchService.appVersionCode(context)).apply()
     }
 
     /** The update finished (it was not stopped) on the network [key]: the next launch there does nothing. */
@@ -114,7 +116,10 @@ internal object LaunchUpdate {
         // Patch 88: the first launch after the app was updated runs the update once on any network (list, download tool, strategies).
         val version = DpiSearchService.appVersionCode(context)
         val newVersion = version > 0L && prefs(context).getLong(KEY_VERSION, 0L) != version
-        val reason = LaunchUpdatePolicy.decide(known(context), NetworkIdentity.current(context), prefs(context).getLong(KEY_ATTEMPT_AT, 0L), now, newVersion)
+        val olderAttempt = newVersion && prefs(context).getLong(KEY_ATTEMPT_VERSION, 0L) != version
+        val reason = LaunchUpdatePolicy.decide(
+            known(context), NetworkIdentity.current(context), prefs(context).getLong(KEY_ATTEMPT_AT, 0L), now, newVersion, olderAttempt
+        )
         AppLog.i("LaunchUpdate", "plan reason=${reason.name.lowercase()} known=${known(context).size}")
         return if (reason == UpdateReason.NONE) LaunchStep.NOTHING else LaunchStep.UPDATE
     }

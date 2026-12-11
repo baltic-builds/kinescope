@@ -182,6 +182,14 @@ internal object RandomCheckPolicy {
 
     fun pick(pool: List<String>, count: Int, random: kotlin.random.Random): List<String> = pool.shuffled(random).take(count)
 
+    /**
+     * Patch 92: what the check after an install or an update tests: the WHOLE list on offer, in the router's order (the strategies with the best
+     * prior first, so a working one is found early), nothing skipped: not the frozen ones (a new version is a new start), not the one that last
+     * carried real traffic (a failed synthetic test never takes it out of the chain, see `RandomCheck`). Only the strategy carrying the
+     * tunnel right now is left out: real traffic is already testing it.
+     */
+    fun fullPool(order: List<String>, active: String?): List<String> = order.distinct().filter { it != active }
+
     /** Patch 56: how many of the [works] ways were not in the router's list [before] and are in it [after]: what a check added. */
     fun added(before: List<String>, after: List<String>, works: Collection<String>): Int =
         works.distinct().count { it in after && it !in before }

@@ -165,7 +165,6 @@
 <string name="bypass_enable_locked">Станет доступно, когда стратегия пройдёт проверку.</string>
 <string name="bypass_youtube_active">Доступ к YouTube включён</string>
 <string name="bypass_home_hint">Смотрите YouTube, даже если он заблокирован</string>
-<string name="bypass_quick_action">Смотреть YouTube</string>
 <string name="bypass_starting_short">Запуск…</string>
 <string name="bypass_need_test">Сначала проверьте стратегии в настройках.</string>
 <string name="bypass_vpn_permission_denied">Разрешение Android VPN не предоставлено.</string>
@@ -410,8 +409,8 @@
     <!-- Patch 58: the five-entry manual menu, visible on Home only while automatic selection is off. -->
     <string name="dash_strategy_manual">Стратегия вручную · 5 лучших для этого подключения</string>
     <string name="dash_strategy_manual_hint">Применится при следующем запуске службы доступа. Если стратегия перестанет работать, приложение переключится на другую.</string>
-    <string name="settings_youtube_app">Приложение для «Смотреть YouTube»</string>
-    <string name="youtube_app_hint">Выберите приложение, которое открывает кнопка «Смотреть YouTube» и которому помогает служба доступа. По умолчанию это официальное YouTube; подойдёт и другое приложение для YouTube или браузер.</string>
+    <string name="settings_youtube_app">Приложение, которое открывает круглая кнопка</string>
+    <string name="youtube_app_hint">Выберите приложение, которое открывает круглая кнопка и которому помогает служба доступа. По умолчанию это официальное YouTube; подойдёт и другое приложение для YouTube или браузер.</string>
     <string name="youtube_app_default">По умолчанию</string>
     <string name="youtube_app_none">Не найдено приложений, которые открывают YouTube.</string>
     <string name="youtube_app_note">Вступит в силу при следующем запуске доступа к YouTube. Службой доступа пользуется только это приложение.</string>

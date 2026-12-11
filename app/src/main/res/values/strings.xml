@@ -165,7 +165,6 @@
 <string name="bypass_enable_locked">Available once a strategy passes the test.</string>
 <string name="bypass_youtube_active">YouTube access is on</string>
 <string name="bypass_home_hint">Watch YouTube even where it’s blocked</string>
-<string name="bypass_quick_action">Watch YouTube</string>
 <string name="bypass_starting_short">Starting…</string>
 <string name="bypass_need_test">Test the strategies in Settings first.</string>
 <string name="bypass_vpn_permission_denied">Android VPN permission was not granted.</string>
@@ -410,8 +409,8 @@
     <!-- Patch 58: the five-entry manual menu, visible on Home only while automatic selection is off. -->
     <string name="dash_strategy_manual">Manual strategy · top 5 on this connection</string>
     <string name="dash_strategy_manual_hint">Applies the next time the access service starts. If it stops working, the app switches to another way.</string>
-    <string name="settings_youtube_app">App for “Watch YouTube”</string>
-    <string name="youtube_app_hint">Choose the app that the “Watch YouTube” button opens and that the access service helps. The official YouTube app is the default; another app for YouTube, or a browser, works too.</string>
+    <string name="settings_youtube_app">App the round button opens</string>
+    <string name="youtube_app_hint">Choose the app that the round button opens and that the access service helps. The official YouTube app is the default; another app for YouTube, or a browser, works too.</string>
     <string name="youtube_app_default">Default</string>
     <string name="youtube_app_none">No app that opens YouTube was found.</string>
     <string name="youtube_app_note">Applies the next time YouTube access starts. Only this app uses the access service.</string>

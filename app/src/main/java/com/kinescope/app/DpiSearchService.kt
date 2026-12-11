@@ -107,9 +107,10 @@ class DpiSearchService : Service() {
                     val mode = intent?.getStringExtra(EXTRA_MODE) ?: MODE_MANUAL
                     val only = intent?.getStringArrayExtra(EXTRA_ONLY)?.toList()
                     stopRequested.set(false)
+                    // Patch 92: the check after an install or an update tests the whole list, so it reports like the full scan (how far through).
                     DpiSearchController.starting(
                         random = mode == MODE_REFRESH || mode == MODE_UPDATE,
-                        full = mode == MODE_FULL
+                        full = mode == MODE_FULL || mode == MODE_UPDATE
                     )
                     // Patch 47: when the system refuses the foreground start (Android 12+ restricts it), nothing would
                     // ever end the "running" state: Home would show a re-check forever, downloads would wait for a
@@ -222,26 +223,38 @@ class DpiSearchService : Service() {
         try {
             val cls = NetworkState.currentClass(context)
             val networkKey = if (updateFirst) NetworkIdentity.key(context) else null
-            if (updateFirst) {
-                LaunchUpdate.markAttempt(context)
-                AppUpdate.refreshEverything(context)
+            if (updateFirst) LaunchUpdate.markAttempt(context)
+            // Patch 92: after an install or an update the order is fixed: the list, then yt-dlp, then EVERY strategy of the refreshed list
+            // (`UpdateChain`); the Home button's refresh keeps its goal (three confirmed at 85 or more).
+            val check = {
+                RandomCheck.run(
+                    context,
+                    cls,
+                    active = BypassVpnController.activeLine.value,
+                    count = Int.MAX_VALUE,
+                    goal = SearchGoal.REFRESH,
+                    isCancelled = { stopRequested.get() },
+                    waitIfPaused = { awaitDownloadsIdle() },
+                    onProgress = { snapshot ->
+                        DpiSearchController.progress(snapshot)
+                        runCatching {
+                            getSystemService(NotificationManager::class.java)
+                                .notify(NOTIFICATION_ID, buildNotification(snapshot))
+                        }
+                    },
+                    full = updateFirst
+                )
             }
-            val report = RandomCheck.run(
-                context,
-                cls,
-                active = BypassVpnController.activeLine.value,
-                count = Int.MAX_VALUE,
-                goal = SearchGoal.REFRESH,
-                isCancelled = { stopRequested.get() },
-                waitIfPaused = { awaitDownloadsIdle() },
-                onProgress = { snapshot ->
-                    DpiSearchController.progress(snapshot)
-                    runCatching {
-                        getSystemService(NotificationManager::class.java)
-                            .notify(NOTIFICATION_ID, buildNotification(snapshot))
-                    }
-                }
-            )
+            val report = if (updateFirst) {
+                UpdateChain.run(
+                    list = { AppUpdate.refreshList(context) },
+                    tool = { AppUpdate.refreshTool(context) },
+                    check = check,
+                    log = { AppLog.i("AppUpdate", it) }
+                ).check
+            } else {
+                check()
+            }
             // Patch 64: the update counts as done when it was not stopped and the engine could reach the hosts at all; a network where nothing
             // could be tested is tried again at the next launch (after the gap of `LaunchUpdatePolicy`).
             if (networkKey != null && !stopRequested.get() && report.status != RandomCheck.NO_ROUTE && report.status != RandomCheck.NET_CHANGED) {

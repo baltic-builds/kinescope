@@ -5,13 +5,12 @@ package com.kinescope.desktop.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -53,8 +52,11 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -80,6 +82,8 @@ import androidx.compose.ui.text.platform.SystemFont
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Patch 83: the Windows 11 look of the desktop app, in one place. [FluentTokens] turns the colour numbers of `FluentSpec.kt` into Compose
@@ -224,12 +228,12 @@ fun FluentToggle(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enable
     val t = Fluent.tokens
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
-    val spec = tween<Color>(FluentToggleSpec.DURATION_MS, easing = FluentEasing)
+    val spec = fluentTween<Color>(FluentToggleSpec.DURATION_MS, FluentEasing)
     val track by animateColorAsState(if (checked) (if (hovered && enabled) t.accentHover else t.accent) else t.toggleOffTrack, spec, label = "track")
     val knob by animateColorAsState(if (checked) t.toggleOnKnob else t.toggleOffKnob, spec, label = "knob")
     val x by animateDpAsState(
         if (checked) FluentToggleSpec.KNOB_ON_X.dp else FluentToggleSpec.INSET.dp,
-        tween(FluentToggleSpec.DURATION_MS, easing = FluentEasing),
+        fluentTween(FluentToggleSpec.DURATION_MS, FluentEasing),
         label = "knobX"
     )
     val shape = RoundedCornerShape(FluentToggleSpec.RADIUS.dp)
@@ -286,8 +290,8 @@ private fun FluentButtonBase(
         ButtonKind.SECONDARY -> t.controlHover
         ButtonKind.SUBTLE -> t.controlFill
     }
-    val bg by animateColorAsState(if (enabled && (hovered || pressed)) raised else resting, tween(FluentMotion.HOVER_MS), label = "bg")
-    val scale by animateFloatAsState(if (enabled && pressed) FluentMotion.PRESS_SCALE else 1f, tween(FluentMotion.HOVER_MS), label = "scale")
+    val bg by animateColorAsState(if (enabled && (hovered || pressed)) raised else resting, fluentTween(FluentMotion.HOVER_MS), label = "bg")
+    val scale by animateFloatAsState(if (enabled && pressed) FluentMotion.PRESS_SCALE else 1f, fluentTween(FluentMotion.HOVER_MS), label = "scale")
     val content0 = if (kind == ButtonKind.PRIMARY) t.onAccent else t.text
     Row(
         modifier
@@ -331,8 +335,8 @@ fun FluentIconButton(icon: FluentIcon, tooltip: String, onClick: () -> Unit, mod
     val hovered by source.collectIsHoveredAsState()
     val pressed by source.collectIsPressedAsState()
     val shape = RoundedCornerShape(FluentSpacing.BUTTON_RADIUS.dp)
-    val bg by animateColorAsState(if (enabled && (hovered || pressed)) t.controlHover else Color.Transparent, tween(FluentMotion.HOVER_MS), label = "iconBg")
-    val scale by animateFloatAsState(if (enabled && pressed) FluentMotion.PRESS_SCALE else 1f, tween(FluentMotion.HOVER_MS), label = "iconScale")
+    val bg by animateColorAsState(if (enabled && (hovered || pressed)) t.controlHover else Color.Transparent, fluentTween(FluentMotion.HOVER_MS), label = "iconBg")
+    val scale by animateFloatAsState(if (enabled && pressed) FluentMotion.PRESS_SCALE else 1f, fluentTween(FluentMotion.HOVER_MS), label = "iconScale")
     TooltipArea(
         tooltip = {
             Box(
@@ -404,22 +408,91 @@ fun PageHeader(title: String, modifier: Modifier = Modifier, below: (@Composable
 fun secondaryStyle(size: Int = FluentType.SECONDARY_SP): TextStyle =
     MaterialTheme.typography.bodySmall.copy(fontSize = size.sp, lineHeight = (size * FluentType.BODY_LINE_HEIGHT).sp, color = Fluent.tokens.textSecondary)
 
-/** A dot: a pulsing ring around it while [pulsing]. */
+/** A dot: a still, soft ring around it while [pulsing] (patch 94: nothing animates any more, an endless animation costs an old computer constantly). */
 @Composable
 fun StatusDot(color: Color, pulsing: Boolean, dotSize: Dp = 10.dp) {
-    val pulse = if (pulsing) {
-        rememberInfiniteTransition(label = "dot").animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(1500, easing = LinearOutSlowInEasing), RepeatMode.Restart),
-            label = "pulse"
-        ).value
-    } else 0f
     Canvas(Modifier.size(dotSize * 2)) {
         val c = center
         val core = dotSize.toPx() / 2f
-        if (pulsing) drawCircle(color.copy(alpha = (1f - pulse) * 0.45f), radius = core + pulse * core * 1.1f, center = c)
+        if (pulsing) drawCircle(color.copy(alpha = 0.25f), radius = core * 1.8f, center = c)
         drawCircle(color, radius = core, center = c)
+    }
+}
+
+/**
+ * Patch 94: how a change is animated. With "Simple graphics" on (Settings -> Application) a change is instant; otherwise it is the usual
+ * short fade. Read while composing, so the switch needs no restart for this part.
+ */
+fun <T> fluentTween(durationMs: Int, easing: Easing = FastOutSlowInEasing): FiniteAnimationSpec<T> =
+    if (UiState.simpleGraphics) snap() else tween(durationMs, easing = easing)
+
+/** Patch 94: a body that opens and closes: it slides and fades, or, with "Simple graphics", simply appears. */
+@Composable
+fun FluentReveal(visible: Boolean, content: @Composable () -> Unit) {
+    if (UiState.simpleGraphics) {
+        if (visible) content()
+    } else {
+        AnimatedVisibility(visible = visible) { content() }
+    }
+}
+
+/** Counts 0 until [steps] once every [stepMs]; read it only while drawing, so a step redraws the sign and recomposes nothing. */
+@Composable
+private fun rememberSteps(stepMs: Long, steps: Int): State<Int> {
+    val step = remember { mutableStateOf(0) }
+    LaunchedEffect(stepMs, steps) {
+        while (true) {
+            delay(stepMs)
+            step.value = (step.value + 1) % steps
+        }
+    }
+    return step
+}
+
+/** Patch 94: the "busy" ring: twelve arcs, the bright head moves one arc every `FluentMotion.RING_STEP_MS` (about eight redraws a second). */
+@Composable
+fun FluentBusyRing(color: Color, ringSize: Dp, strokeWidth: Dp = 4.dp) {
+    val step = rememberSteps(FluentMotion.RING_STEP_MS, FluentRing.SEGMENTS)
+    Canvas(Modifier.size(ringSize)) {
+        val stroke = strokeWidth.toPx()
+        val diameter = size.minDimension - stroke
+        val sweep = 360f / FluentRing.SEGMENTS
+        val head = step.value
+        for (i in 0 until FluentRing.SEGMENTS) {
+            drawArc(
+                color = color.copy(alpha = FluentRing.alpha(i, head)),
+                startAngle = -90f + i * sweep + 2f,
+                sweepAngle = sweep - 4f,
+                useCenter = false,
+                topLeft = Offset(stroke / 2f, stroke / 2f),
+                size = Size(diameter, diameter),
+                style = Stroke(width = stroke)
+            )
+        }
+    }
+}
+
+/** Patch 94: a progress bar: [fraction] 0..1, or a short block that moves in steps when the progress is unknown (`null`). */
+@Composable
+fun FluentProgress(fraction: Float?, modifier: Modifier = Modifier.fillMaxWidth()) {
+    val t = Fluent.tokens
+    val step = if (fraction == null) rememberSteps(FluentMotion.RING_STEP_MS, FluentBar.STEPS) else null
+    Canvas(modifier.height(4.dp).clip(RoundedCornerShape(2.dp))) {
+        drawRect(t.toggleOffTrack)
+        val (from, to) = if (fraction != null) 0f to fraction.coerceIn(0f, 1f) else FluentBar.block(step?.value ?: 0)
+        drawRect(t.accent, topLeft = Offset(size.width * from, 0f), size = Size(size.width * (to - from), size.height))
+    }
+}
+
+/** Patch 94: collects a flow that changes many times a second (download progress) at most every [periodMs]; the latest value always arrives. */
+@Composable
+fun <T> StateFlow<T>.collectThrottled(periodMs: Long = FluentMotion.DATA_REFRESH_MS): State<T> {
+    val flow = this
+    return produceState(flow.value, flow) {
+        flow.collect { next ->
+            this.value = next
+            delay(periodMs)
+        }
     }
 }
 
@@ -445,7 +518,7 @@ fun FluentAccordion(title: String, modifier: Modifier = Modifier, content: @Comp
             Text(title, style = MaterialTheme.typography.titleMedium, color = t.text, modifier = Modifier.weight(1f))
             FluentGlyph(if (open) FluentIcon.CHEVRON_UP else FluentIcon.CHEVRON_DOWN, tint = t.textSecondary, size = 20.dp)
         }
-        AnimatedVisibility(visible = open) {
+        FluentReveal(open) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
         }
     }

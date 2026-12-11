@@ -24,6 +24,9 @@ object UiState {
 
     /** Patch 81: the interface zoom in percent (70..130, Settings -> Application); applied by `Main.kt` as a density factor. */
     var zoomPercent by mutableStateOf(100)
+
+    /** Patch 94: "Simple graphics" (Settings -> Application): no sliding or fading; set at start from the stored choice, see `GraphicsMode`. */
+    var simpleGraphics by mutableStateOf(false)
 }
 
 /**

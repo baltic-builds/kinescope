@@ -10,12 +10,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,7 +35,8 @@ import com.kinescope.desktop.platform.Str
 /** Add a link and watch the queue. The "+" in the navigation adds whatever link is on the clipboard with the default format. */
 @Composable
 fun QueueScreen() {
-    val jobs by DownloadQueueBus.jobs.collectAsState()
+    // Patch 94: a download reports progress many times a second; the list is redrawn at most about twice a second.
+    val jobs by DownloadQueueBus.jobs.collectThrottled()
     var link by remember { mutableStateOf("") }
     var quality by remember { mutableStateOf(DesktopSettings.quality(AppServices.context)) }
     var note by remember { mutableStateOf<String?>(null) }
@@ -94,8 +93,7 @@ private fun JobRow(job: DownloadJobStatus) {
             Text("${job.qualityLabel} · ${job.progressText}", style = MaterialTheme.typography.bodySmall)
             val fraction = job.progressFraction
             if (job.state == JobState.RUNNING || job.state == JobState.PROCESSING || job.state == JobState.SAVING) {
-                if (fraction != null) LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
-                else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                FluentProgress(fraction)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (job.state) {

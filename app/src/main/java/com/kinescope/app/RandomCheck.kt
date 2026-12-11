@@ -51,7 +51,10 @@ internal object RandomCheck {
         onProgress: (SearchProgress) -> Unit,
         // Patch 64: with a goal the check stops as soon as it is reached (the refresh: three ways at 85 or more); without one it
         // tests every way it picked.
-        goal: SearchGoal? = null
+        goal: SearchGoal? = null,
+        // Patch 92: the check after an install or an update tests the whole list in the router's order (see RandomCheckPolicy.fullPool),
+        // with no goal to stop at.
+        full: Boolean = false
     ): RandomReport {
         val app = context.applicationContext
         val now = System.currentTimeMillis()
@@ -62,7 +65,11 @@ internal object RandomCheck {
         // Patch 61: the strategy that last carried real traffic is never picked: a synthetic probe it fails (the app does not care about
         // it) used to take it out of the chain, and the chain was then re-ordered by ratings alone.
         val proven = DpiPrefs.provenLine(app, cls, now)
-        val picks = RandomCheckPolicy.pick(RandomCheckPolicy.pool(order, frozen, active, proven), count, random)
+        val picks = if (full) {
+            RandomCheckPolicy.fullPool(order, active)
+        } else {
+            RandomCheckPolicy.pick(RandomCheckPolicy.pool(order, frozen, active, proven), count, random)
+        }
         if (picks.isEmpty()) return RandomReport(NOTHING, 0, 0, 0, 0, now)
         DpiPrefs.setRandomCheckAt(app, cls, now)
         val startedAt = System.nanoTime()
@@ -80,7 +87,7 @@ internal object RandomCheck {
             onProgress = onProgress,
             only = picks,
             waitIfPaused = waitIfPaused,
-            goal = goal
+            goal = if (full) null else goal
         )
         val ms = (System.nanoTime() - startedAt) / 1_000_000L
         val usable = DpiBypass.withoutReachFaults(results).filter { it.started }
@@ -96,7 +103,14 @@ internal object RandomCheck {
         // that reached the hosts but moved no data does not work: it neither joins nor stays.
         val candidatesForChain = results.filter { it.works || !it.fullPass }
         if (usable.any { it.works }) DpiBypass.applySearchResults(app, cls, candidatesForChain, keepProven = true, partial = true)
-        val broken = usable.filter { !it.works }.map { it.line }.filter { it != proven }
+        // Patch 93: in an outage (almost nothing worked across many families) nothing leaves the chain: the failures say nothing about the
+        // strategies, and the log gets one comparison of the phone's name lookup with a public resolver.
+        val outage = OutageGuard.isOutage(usable)
+        if (outage) {
+            AppLog.w("DpiSearch", "rand net=${cls.key} outage: tested=${usable.size} works=${usable.count { it.works }}; the chain is kept")
+            listOf("www.youtube.com", "i.ytimg.com").forEach { runCatching { DnsCompare.probe(it, cls) } }
+        }
+        val broken = if (outage) emptyList() else usable.filter { !it.works }.map { it.line }.filter { it != proven }
         DpiPrefs.removeFromChain(app, cls, broken)
         DpiPrefs.reorderByRating(app, cls)
         val chainAfter = DpiStrategyStore.verifiedChain(app, cls)

@@ -46,3 +46,6 @@ TunnelStartupPolicy.kt
 YouTubeUrlParser.kt
 StrategyCluster.kt
 StrategyPosterior.kt
+UpdateChain.kt
+OutageGuard.kt
+DnsCompare.kt

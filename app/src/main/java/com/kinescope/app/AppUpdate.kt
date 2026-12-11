@@ -55,7 +55,7 @@ internal object AppUpdate {
         // (the list had no calendar before: it was refreshed once per version only).
         val versionDone = current > 0L && DpiPrefs.listRefreshedVersion(context) == current
         if (versionDone && !MaintenanceSchedule.isStale(DpiPrefs.listUpdatedAt(context), now)) return
-        refreshStrategyList(context, current)
+        refreshList(context)
     }
 
     /**
@@ -63,14 +63,31 @@ internal object AppUpdate {
      * and yt-dlp (unless it was refreshed a moment ago, as a fresh install does at process start). Blocking.
      */
     fun refreshEverything(context: Context, now: Long = System.currentTimeMillis()) {
-        refreshStrategyList(context, DpiSearchService.appVersionCode(context))
-        if (now - Settings.getLastUpdateTimestamp(context) > RECENT_YTDLP_MS) YtDlpUpdater.updateBlocking(context)
+        // One block (the lock is reentrant): nothing else slips in between the list and the tool.
+        synchronized(chainLock) {
+            refreshList(context)
+            refreshTool(context, now)
+        }
     }
+
+    /**
+     * Patch 92: one step of the chain after an install or an update (`UpdateChain`): the community list, whatever the calendar says.
+     * Returns its one-line outcome. Serialised with [refreshTool] and with the same steps run at the start of the process, so the list is
+     * always finished before the download tool is touched and both are finished before a check starts.
+     */
+    fun refreshList(context: Context): String = synchronized(chainLock) { refreshStrategyList(context, DpiSearchService.appVersionCode(context)) }
+
+    /** Patch 92: the other step: yt-dlp, unless it was refreshed a moment ago. Returns its outcome (the updater's status, `skipped` or `ERROR:...`). */
+    fun refreshTool(context: Context, now: Long = System.currentTimeMillis(), force: Boolean = false): String = synchronized(chainLock) {
+        if (force || now - Settings.getLastUpdateTimestamp(context) > RECENT_YTDLP_MS) YtDlpUpdater.updateBlocking(context) else "skipped (fresh)"
+    }
+
+    private val chainLock = Any()
 
     /** An update of yt-dlp newer than this is not repeated by the automatic update: ten minutes. */
     private const val RECENT_YTDLP_MS = 10L * 60L * 1000L
 
-    private fun refreshStrategyList(context: Context, current: Long) {
+    private fun refreshStrategyList(context: Context, current: Long): String {
         val outcome = when (val result = DpiStrategyStore.update(context)) {
             is StrategyListUpdate.Updated -> {
                 if (current > 0L) DpiPrefs.setListRefreshedVersion(context, current)
@@ -83,5 +100,6 @@ internal object AppUpdate {
             is StrategyListUpdate.Failed -> "failed ${LogFormat.shortReason(result.reason)}"
         }
         AppLog.i("AppUpdate", "list $outcome")
+        return outcome
     }
 }

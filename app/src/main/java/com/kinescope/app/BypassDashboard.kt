@@ -59,7 +59,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-// The home surface shows live tunnel status, automatic selection and the Watch YouTube action.
+// The home surface shows live tunnel status, automatic selection and the round power button (patch 92: the "Watch YouTube" button is gone).
 // Patch 58: automatic off reveals five manual choices for the current class; Settings keeps the full list.
 // Patch 56: a refresh button in the card's top-right corner (five random ways are checked, the working ones join the router's list),
 // the router's last change under "Way N of M", a soft glow on the card in both states, a pill-shaped main button. The two strategy
@@ -362,21 +362,8 @@ internal fun BypassDashboard(
         }
 
         if (model.showControls) {
-            Spacer(modifier = Modifier.height(12.dp))
-            FocusRing(modifier = Modifier.fillMaxWidth()) {
-                ActionButton(
-                    text = stringResource(
-                        if (model.tunnel == DashTunnelState.STARTING) {
-                            R.string.bypass_starting_short
-                        } else {
-                            R.string.bypass_quick_action
-                        }
-                    ),
-                    onClick = onOpenApp,
-                    enabled = model.openEnabled
-                )
-            }
-            // Patch 64: the tunnel's status bar, an indicator only; "Watch YouTube" above is the one control.
+            // Patch 92: the old "Watch YouTube" button is gone: the round button of the card does its job (`DashTap.OPEN_APP`).
+            // Patch 64: the tunnel's status bar, an indicator only; the round button above is the one control.
             Spacer(modifier = Modifier.height(14.dp))
             TunnelStatusBar(model = model, traffic = traffic, event = routerEvent, errorRes = tunnel.errorRes, onStop = onStopTunnel)
         }
@@ -452,12 +439,13 @@ private fun SearchStrip(
     val working = (if (random) progress?.strong(SearchGoal.REFRESH_SCORE) ?: 0 else progress?.good ?: 0).coerceAtMost(goal)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text = if (random) {
+            text = if (full) {
+                // Patch 62: the full scan of Settings has no goal; it reports how far through the list it is. Patch 92: so does the
+                // check after an install or an update (it is quiet like a refresh, `random`, but it tests the whole list).
+                stringResource(R.string.dash_full_progress, done, total, progress?.good ?: 0)
+            } else if (random) {
                 // Patch 64: the refresh reports how many ways it has tried and how many of the three it needs are confirmed.
                 stringResource(R.string.dash_refresh_progress, done, working, goal)
-            } else if (full) {
-                // Patch 62: the full scan of Settings has no goal; it reports how far through the list it is.
-                stringResource(R.string.dash_full_progress, done, total, progress?.good ?: 0)
             } else {
                 stringResource(R.string.dash_check_progress, done, working, goal)
             },
@@ -488,7 +476,7 @@ private fun SearchStrip(
 }
 
 /**
- * Patch 64: the tunnel's status bar, below "Watch YouTube". It is an indicator, not a switch: "Watch YouTube" starts the tunnel. The bar is
+ * Patch 64: the tunnel's status bar, below the round button. It is an indicator, not a switch: the round button starts the tunnel. The bar is
  * empty while the tunnel is off, a band sweeps along it while the tunnel starts, it fills with green once the tunnel carries traffic (a
  * light moves along the fill while it does), and it fills in amber, pulsing, when the app sends and nothing comes back. Under it: the
  * state, the way in use and the router's last change. A small "Turn off" is the only control (the notification has the same one).

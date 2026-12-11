@@ -65,6 +65,10 @@ object DesktopSettings {
     fun setCookiesFile(context: Context, path: String) = prefs(context).edit().putString("cookies_file", path).apply()
 
     /** Patch 81: the interface zoom in percent: 70..130 in steps of 10 (a stored value is rounded into that range); 100 by default. */
+    /** Patch 94: Settings -> Application -> Simple graphics (fewer effects, plain drawing); read once at start (`GraphicsMode`). */
+    fun simpleGraphics(context: Context): Boolean = prefs(context).getBoolean("simple_graphics", false)
+    fun setSimpleGraphics(context: Context, on: Boolean) = prefs(context).edit().putBoolean("simple_graphics", on).apply()
+
     fun zoomPercent(context: Context): Int = clampZoom(prefs(context).getInt("zoom_percent", 100))
     fun setZoomPercent(context: Context, percent: Int) = prefs(context).edit().putInt("zoom_percent", clampZoom(percent)).apply()
     fun clampZoom(percent: Int): Int = (Math.round(percent / 10.0).toInt() * 10).coerceIn(70, 130)

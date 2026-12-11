@@ -50,8 +50,12 @@ class YtOfflineApp : Application() {
                 // Settings has a manual Update.
                 val lastUpdate = Settings.getLastUpdateTimestamp(this@YtOfflineApp)
                 // Patch 51: an app update refreshes yt-dlp at once, whatever the calendar says. Patch 55: so does the first launch.
-                if (launch != LaunchKind.SAME || MaintenanceSchedule.isStale(lastUpdate, System.currentTimeMillis())) {
-                    YtDlpUpdater.updateBlocking(this@YtOfflineApp)
+                // Patch 92: an install or an update refreshes the list FIRST and yt-dlp second (`AppUpdate.refreshEverything`, one step after
+                // the other and serialised with the automatic update's own steps); the check of the strategies starts after both.
+                if (launch != LaunchKind.SAME) {
+                    AppUpdate.refreshEverything(this@YtOfflineApp)
+                } else if (MaintenanceSchedule.isStale(lastUpdate, System.currentTimeMillis())) {
+                    AppUpdate.refreshTool(this@YtOfflineApp, force = true)
                 }
             }
             // Patch 64: the community strategy list follows the same calendar (30 days) and an install or an update; it needs no engine.

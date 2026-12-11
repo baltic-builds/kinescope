@@ -14,7 +14,9 @@ import com.kinescope.app.NetClassWatcher
 import com.kinescope.app.RandomCheck
 import com.kinescope.app.Reach
 import com.kinescope.app.SearchGoal
+import com.kinescope.app.StrategyListUpdate
 import com.kinescope.app.StrategyOutcome
+import com.kinescope.app.UpdateChain
 import com.kinescope.app.UpdateReason
 import com.kinescope.desktop.platform.Str
 import java.util.concurrent.atomic.AtomicBoolean
@@ -160,29 +162,49 @@ class BypassManager(private val context: Context, private val downloads: Downloa
         try {
             val cls = NetClassWatcher.current(context)
             val key = if (updateFirst) DesktopLaunchUpdate.currentKey() else null
-            if (updateFirst) {
-                DesktopLaunchUpdate.markAttempt(context)
-                runCatching { DpiStrategyStore.update(context) }.onFailure { AppLog.e("Update", "Strategy list refresh failed", it) }
-                runCatching { Tools.updateYtDlp() }
-                DesktopSettings.setLastToolsUpdate(context, System.currentTimeMillis())
+            if (updateFirst) DesktopLaunchUpdate.markAttempt(context)
+            // Patch 92: after an install or an update the order is fixed: the list, then yt-dlp, then EVERY strategy of the refreshed list
+            // (`UpdateChain`, as on the phone); the Home button's refresh keeps its goal (three confirmed at 85 or more).
+            val check = {
+                RandomCheck.run(
+                    context,
+                    cls,
+                    active = routeLine,
+                    count = Int.MAX_VALUE,
+                    goal = SearchGoal.REFRESH,
+                    isCancelled = { stopSearch.get() },
+                    waitIfPaused = {},
+                    onProgress = { snapshot ->
+                        val fraction = if (snapshot.total > 0) snapshot.index.toFloat() / snapshot.total else null
+                        searchMutable.value = SearchState(
+                            running = true,
+                            text = Str("bypass_search_progress", snapshot.index, snapshot.total, snapshot.good),
+                            fraction = fraction
+                        )
+                    },
+                    full = updateFirst
+                )
             }
-            val report = RandomCheck.run(
-                context,
-                cls,
-                active = routeLine,
-                count = Int.MAX_VALUE,
-                goal = SearchGoal.REFRESH,
-                isCancelled = { stopSearch.get() },
-                waitIfPaused = {},
-                onProgress = { snapshot ->
-                    val fraction = if (snapshot.total > 0) snapshot.index.toFloat() / snapshot.total else null
-                    searchMutable.value = SearchState(
-                        running = true,
-                        text = Str("bypass_search_progress", snapshot.index, snapshot.total, snapshot.strong(SearchGoal.REFRESH_SCORE)),
-                        fraction = fraction
-                    )
-                }
-            )
+            val report = if (updateFirst) {
+                UpdateChain.run(
+                    list = {
+                        when (val result = DpiStrategyStore.update(context)) {
+                            is StrategyListUpdate.Updated -> "updated added=${result.added} total=${result.total}"
+                            is StrategyListUpdate.Unchanged -> "same total=${result.total}"
+                            is StrategyListUpdate.Failed -> "failed ${result.reason}"
+                        }
+                    },
+                    tool = {
+                        val line = Tools.updateYtDlp()
+                        DesktopSettings.setLastToolsUpdate(context, System.currentTimeMillis())
+                        line ?: "failed"
+                    },
+                    check = check,
+                    log = { AppLog.i("AppUpdate", it) }
+                ).check
+            } else {
+                check()
+            }
             // The update counts as done when it was not stopped and the engine could reach the hosts at all (the phone's rule).
             if (key != null && !stopSearch.get() && report.status != RandomCheck.NO_ROUTE && report.status != RandomCheck.NET_CHANGED) {
                 DesktopLaunchUpdate.markDone(context, key)
