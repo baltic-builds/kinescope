@@ -171,7 +171,13 @@ private fun QueueRowCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (job.state in setOf(JobState.PREPARING, JobState.RUNNING, JobState.PROCESSING, JobState.SAVING)) {
+                // Kinescope 001: avoid constructing a set for every progress tick.
+                if (
+                    job.state == JobState.PREPARING ||
+                    job.state == JobState.RUNNING ||
+                    job.state == JobState.PROCESSING ||
+                    job.state == JobState.SAVING
+                ) {
                     Spacer(modifier = Modifier.height(4.dp))
                     val progressFraction = job.progressFraction
                     if (progressFraction != null) {

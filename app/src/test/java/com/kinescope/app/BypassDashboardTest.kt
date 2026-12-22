@@ -185,4 +185,43 @@ class BypassDashboardTest {
         val busy = inputs(ways = 0, downloads = 1)
         assertEquals(bypassDashboardModel(busy).checkEnabled, dashPower(bypassDashboardModel(busy), false).enabled)
     }
+
+    // Kinescope 001: a transient empty chain must never hide Stop.
+    @Test
+    fun connectionRemainsStoppableWhileKnowledgeIsRefreshing() {
+        for (phase in listOf(TunnelPhase.STARTING, TunnelPhase.ACTIVE)) {
+            for (checking in listOf(false, true)) {
+                val model = bypassDashboardModel(
+                    inputs(ways = 0, tunnel = phase, searching = checking)
+                )
+                val power = dashPower(model, false)
+                assertEquals(DashTap.STOP_TUNNEL, power.tap)
+                assertTrue(power.enabled)
+                assertFalse(model.showSetupAction)
+            }
+        }
+    }
+
+    @Test
+    fun aBackgroundCheckNeverDisablesStoppingAnActiveConnection() {
+        val model = bypassDashboardModel(
+            inputs(
+                ways = 2,
+                tunnel = TunnelPhase.ACTIVE,
+                flow = FlowVerdict.FLOWING,
+                searching = true,
+                background = true
+            )
+        )
+        assertEquals(DashTap.STOP_TUNNEL, dashPower(model, false).tap)
+        assertTrue(model.showSearchStrip)
+        assertFalse(model.strategiesEnabled)
+    }
+
+    @Test
+    fun aForegroundCheckWithoutAConnectionStillUsesThePowerButton() {
+        val model = bypassDashboardModel(inputs(ways = 0, searching = true))
+        assertEquals(DashTap.STOP_CHECK, dashPower(model, false).tap)
+        assertTrue(dashPower(model, false).enabled)
+    }
 }

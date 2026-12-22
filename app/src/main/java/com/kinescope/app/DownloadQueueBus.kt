@@ -61,16 +61,27 @@ object DownloadQueueBus {
     }
 
     fun update(id: String, transform: (DownloadJobStatus) -> DownloadJobStatus) {
-        _jobs.update { current -> current.map { if (it.id == id) transform(it) else it } }
+        // Kinescope 001: preserve order and avoid no-op list allocations.
+        _jobs.update change@{ current ->
+            val index = current.indexOfFirst { it.id == id }
+            if (index < 0) return@change current
+            val previous = current[index]
+            val next = transform(previous)
+            if (next == previous) current
+            else current.toMutableList().also { it[index] = next }
+        }
     }
 
     fun remove(id: String) {
-        _jobs.update { current -> current.filterNot { it.id == id } }
+        _jobs.update { current ->
+            if (current.none { it.id == id }) current
+            else current.filterNot { it.id == id }
+        }
     }
 
     /** Removes a successful job from the queue and tells the UI to refresh the published library. */
     fun complete(id: String) {
-        _jobs.update { current -> current.filterNot { it.id == id } }
+        remove(id)
         _completionVersion.update { it + 1L }
     }
 

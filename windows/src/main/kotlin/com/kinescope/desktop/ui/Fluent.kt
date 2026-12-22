@@ -442,7 +442,7 @@ private fun rememberSteps(stepMs: Long, steps: Int): State<Int> {
     val step = remember { mutableStateOf(0) }
     LaunchedEffect(stepMs, steps) {
         while (true) {
-            delay(stepMs)
+            awaitVisibleFrame001(stepMs)
             step.value = (step.value + 1) % steps
         }
     }
@@ -531,5 +531,40 @@ fun FluentBulletRow(icon: FluentIcon, text: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
         FluentGlyph(icon, tint = t.textSecondary, size = 24.dp)
         Text(text, style = MaterialTheme.typography.bodyMedium, color = t.text)
+    }
+}
+
+/**
+ * Kinescope 001: stop advancing decorative busy clocks in the tray or
+ * while all native frames are minimised. Network work remains independent.
+ *
+ * Visibility is sampled only by an already running busy indicator. There is
+ * no permanent polling job when the interface is idle.
+ */
+private suspend fun awaitVisibleFrame001(stepMs: Long) {
+    kotlinx.coroutines.delay(stepMs.coerceAtLeast(16L))
+
+    while (!desktopHasVisibleFrame001()) {
+        kotlinx.coroutines.delay(750L)
+    }
+}
+
+private fun desktopHasVisibleFrame001(): Boolean {
+    return try {
+        val frames = java.awt.Frame.getFrames()
+
+        // Do not block startup or a non-AWT test environment.
+        if (frames.isEmpty()) {
+            true
+        } else {
+            frames.any { frame ->
+                frame.isShowing &&
+                    (frame.extendedState and java.awt.Frame.ICONIFIED) == 0
+            }
+        }
+    } catch (_: java.awt.HeadlessException) {
+        true
+    } catch (_: SecurityException) {
+        true
     }
 }

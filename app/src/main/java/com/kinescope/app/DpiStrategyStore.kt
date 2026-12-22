@@ -37,6 +37,7 @@ object DpiPrefs {
     private const val KEY_PROVEN_AT = "proven_at"
     private const val KEY_QUARANTINE = "quarantine"
     private const val KEY_LEARNED = "learned"
+    private const val KEY_EVIDENCE_WINDOW_001 = "evidence_window_001"
     private const val KEY_SEEDED = "seeded"
     private const val KEY_IPV4_ONLY = "ipv4_only"
     private const val KEY_RANDOM_AT = "random_check_at"
@@ -228,15 +229,29 @@ object DpiPrefs {
     /** Pins [line] for [cls]: it becomes the verified primary (the previous chain follows it) and the bypass is switched on. */
     internal fun pin(context: Context, cls: NetClass, line: String) {
         // A class that was never tested borrows the other one's chain first, so the pin leads a full chain and not a lone line.
-        DpiStrategyStore.ensureSeeded(context, cls)
-        val existing = DpiStrategyStore.verifiedChain(context, cls)
-        markStrategiesVerified(context, cls, line, existing.filter { it != line }, seeded = isSeeded(context, cls))
-        prefs(context).edit().putString(key(KEY_PINNED, cls), line).putBoolean(KEY_ENABLED, true).apply()
-        clearQuarantine(context, cls, line)
+        synchronized(writeLock) {
+            DpiStrategyStore.ensureSeeded(context, cls)
+            val existing = DpiStrategyStore.verifiedChain(context, cls)
+            markStrategiesVerified(
+                context,
+                cls,
+                line,
+                existing.filter { it != line },
+                seeded = isSeeded(context, cls)
+            )
+            prefs(context).edit()
+                .putString(key(KEY_PINNED, cls), line)
+                .putBoolean(KEY_ENABLED, true)
+                .apply()
+            clearQuarantine(context, cls, line)
+        }
     }
 
     internal fun unpin(context: Context, cls: NetClass) {
-        prefs(context).edit().remove(key(KEY_PINNED, cls)).apply()
+        synchronized(writeLock) {
+            prefs(context).edit().remove(key(KEY_PINNED, cls)).apply()
+            reorderByRating(context, cls)
+        }
     }
 
     /**
@@ -299,13 +314,43 @@ object DpiPrefs {
     ) {
         val now = System.currentTimeMillis()
         synchronized(writeLock) {
-            recordOutcome(context, cls, line, outcome, now)
-            val entry = learned(context, cls)[line]
-            val length = forMs ?: QuarantinePolicy.durationMs(QuarantinePolicy.level(entry?.badStreak ?: 1, entry?.lastBadAt ?: now, now))
+            // Kinescope 001: cap repeated negative evidence, not recovery.
+            val store = prefs(context)
+            val evidenceKey = key(KEY_EVIDENCE_WINDOW_001, cls)
+            val evidence = EvidenceWindow001.parse(
+                store.getString(evidenceKey, null),
+                now
+            )
+            val decision = EvidenceWindow001.decide(
+                evidence,
+                line,
+                outcome == StrategyOutcome.SOFT_BAD,
+                now
+            )
+            store.edit()
+                .putString(evidenceKey, EvidenceWindow001.serialize(decision.entries))
+                .apply()
+
+            if (decision.record) {
+                recordOutcome(context, cls, line, outcome, now)
+            }
+            val entry = if (decision.record) learned(context, cls)[line] else null
+            val length = forMs ?: if (decision.record) {
+                QuarantinePolicy.durationMs(
+                    QuarantinePolicy.level(entry?.badStreak ?: 1, entry?.lastBadAt ?: now, now)
+                )
+            } else {
+                QUARANTINE_MS
+            }
             val current = QuarantineList.parse(prefs(context).getString(key(KEY_QUARANTINE, cls), null), now)
-            val next = QuarantineList.add(current, line, now + length)
+            val next = QuarantineList.add(
+                current, line, maxOf(current[line] ?: 0L, now + length)
+            )
             prefs(context).edit().putString(key(KEY_QUARANTINE, cls), QuarantineList.serialize(next)).apply()
-            val primary = prefs(context).getString(key(KEY_VERIFIED_STRATEGY, cls), null) ?: return
+            if (!decision.record) return
+            val primary = prefs(context).getString(
+                key(KEY_VERIFIED_STRATEGY, cls), null
+            ) ?: return
             val chain = (listOf(primary) + verifiedFallbacks(context, cls)).distinct()
             val ordered = StrategyRouter.afterFailure(chain, line, ratings(context, cls, now), StrategyPriority.forClass(cls))
             if (ordered != chain) writeChain(context, cls, ordered)
@@ -384,6 +429,16 @@ object DpiPrefs {
         // Patch 47: one turn for the whole read-order-write, because a download and the tunnel can finish together.
         synchronized(writeLock) {
             recordOutcome(context, cls, line, StrategyOutcome.REAL_OK, now)
+            // Successful real use clears an obsolete temporary penalty.
+            clearQuarantine(context, cls, line)
+            val evidenceKey = key(KEY_EVIDENCE_WINDOW_001, cls)
+            val recorded = EvidenceWindow001.parse(store.getString(evidenceKey, null), now)
+            val cleaned = EvidenceWindow001.afterSuccess(recorded, line)
+            if (cleaned != recorded) {
+                store.edit()
+                    .putString(evidenceKey, EvidenceWindow001.serialize(cleaned))
+                    .apply()
+            }
             // Patch 35: a download really finished through this strategy; a background re-check keeps it in front.
             store.edit().putString(key(KEY_PROVEN, cls), line).putLong(key(KEY_PROVEN_AT, cls), now).apply()
             val primary = store.getString(key(KEY_VERIFIED_STRATEGY, cls), null) ?: return
@@ -540,11 +595,39 @@ object DpiStrategyStore {
      */
     internal fun seedStartingChains(context: Context) {
         DpiPrefs.consistently {
+            // Kinescope 001: seed each class independently on a fresh install.
+            val existingBeforeSeed = NetClass.entries.associateWith {
+                verifiedChain(context, it)
+            }
+            val available = candidates(context)
             for (cls in NetClass.entries) {
-                ensureSeeded(context, cls)
-                if (verifiedChain(context, cls).isEmpty()) {
-                    val seed = StrategyRouter.untestedSeed(candidates(context), StrategyPriority.forClass(cls), ChainPlanner.MAX_CHAIN)
-                    if (seed.isNotEmpty()) DpiPrefs.markStrategiesVerified(context, cls, seed.first(), seed.drop(1), seeded = true)
+                if (existingBeforeSeed.getValue(cls).isNotEmpty()) continue
+
+                val learned = DpiLedgerStore.best(
+                    context,
+                    cls,
+                    ChainPlanner.MAX_CHAIN,
+                    available.toSet()
+                )
+
+                val prior = StrategyRouter.untestedSeed(
+                    available,
+                    StrategyPriority.forClass(cls),
+                    ChainPlanner.MAX_CHAIN
+                )
+
+                val previousOther = existingBeforeSeed.getValue(cls.other)
+                val seed = (
+                    learned +
+                        StrategyPriority.forClass(cls).filter { it in available } +
+                        previousOther +
+                        prior
+                    ).distinct().take(ChainPlanner.MAX_CHAIN)
+
+                if (seed.isNotEmpty()) {
+                    DpiPrefs.markStrategiesVerified(
+                        context, cls, seed.first(), seed.drop(1), seeded = true
+                    )
                 }
             }
         }

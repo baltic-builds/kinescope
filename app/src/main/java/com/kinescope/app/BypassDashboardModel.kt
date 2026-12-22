@@ -92,13 +92,14 @@ internal fun bypassDashboardModel(inputs: BypassDashInputs): BypassDashboardMode
     val ready = inputs.waysReady > 0
     val tunnelOff = inputs.tunnel == TunnelPhase.OFF
     val tunnelStarting = inputs.tunnel == TunnelPhase.STARTING
-    val visibleCheck = inputs.searching && !inputs.searchBackground
+    // Kinescope 001: an active connection must remain stoppable.
+    val visibleCheck = inputs.searching && !inputs.searchBackground && tunnelOff
     val downloadsBusy = inputs.activeDownloads > 0
     val busyWithCheck = visibleCheck
 
     val headline = when {
         visibleCheck -> DashHeadline.CHECKING
-        !ready -> DashHeadline.SETUP
+        tunnelOff && !ready -> DashHeadline.SETUP
         tunnelOff -> DashHeadline.OFF
         else -> DashHeadline.ON
     }

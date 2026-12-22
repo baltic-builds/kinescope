@@ -283,3 +283,96 @@ internal object StrategyDenylist {
     fun filter(candidates: List<String>, keep: Collection<String> = StrategyPriority.ALL): List<String> =
         candidates.filter { it !in set || it in keep }
 }
+
+/**
+ * Kinescope 001: pure, bounded accounting for correlated negative evidence.
+ *
+ * The policy is scoped by the caller to one connection class. A burst is
+ * ambiguous rather than proof that unrelated methods all independently
+ * failed. Existing quarantine and recovery can still operate immediately.
+ *
+ * Times are wall-clock milliseconds because evidence survives process restarts.
+ * A backwards clock jump discards future timestamps rather than extending
+ * a penalty indefinitely.
+ */
+internal object EvidenceWindow001 {
+    const val BURST_MS = 60_000L
+    const val DAY_MS = 86_400_000L
+    const val MAX_NEGATIVE_UNITS = 10
+    const val HARD_UNITS = 5
+    const val SOFT_UNITS = 2
+    const val MAX_ROWS = 256
+
+    data class Entry(
+        val line: String,
+        val at: Long,
+        val units: Int
+    )
+
+    data class Decision(
+        val entries: List<Entry>,
+        val record: Boolean,
+        val commonMode: Boolean,
+        val capped: Boolean
+    )
+
+    fun parse(raw: String?, now: Long): List<Entry> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return raw.lineSequence().mapNotNull { row ->
+            val fields = row.split('\t', limit = 3)
+            if (fields.size != 3) return@mapNotNull null
+            val at = fields[0].toLongOrNull() ?: return@mapNotNull null
+            val units = fields[1].toIntOrNull() ?: return@mapNotNull null
+            val line = fields[2]
+            if (at <= 0L || at > now || now - at >= DAY_MS) return@mapNotNull null
+            if (units !in listOf(0, SOFT_UNITS, HARD_UNITS)) return@mapNotNull null
+            if (line.isBlank() || line.length > 4096 || '\t' in line) return@mapNotNull null
+            Entry(line, at, units)
+        }.toList().takeLast(MAX_ROWS)
+    }
+
+    fun serialize(entries: List<Entry>): String =
+        entries.takeLast(MAX_ROWS).joinToString("\n") {
+            "${it.at}\t${it.units}\t${it.line}"
+        }
+
+    fun decide(
+        existing: List<Entry>,
+        line: String,
+        soft: Boolean,
+        now: Long
+    ): Decision {
+        val current = existing.filter {
+            it.at > 0L && it.at <= now && now - it.at < DAY_MS
+        }
+
+        val recent = current.asSequence()
+            .filter { now - it.at < BURST_MS }
+            .map { it.line }
+            .plus(line)
+            .distinct()
+            .toList()
+
+        val commonMode = recent.size >= 4 &&
+            recent.map { StrategyCluster.key(it) }.distinct().size >= 3
+
+        val units = if (soft) SOFT_UNITS else HARD_UNITS
+        val used = current.filter { it.line == line }.sumOf { it.units }
+        val capped = used + units > MAX_NEGATIVE_UNITS
+        val record = !commonMode && !capped
+
+        // Keep a zero-weight observation for the burst detector only.
+        // Do not retain unlimited zero-weight rows for the same line.
+        val retained = current.filterNot {
+            it.units == 0 && (it.line == line || now - it.at >= BURST_MS)
+        }
+
+        val next = (retained + Entry(line, now, if (record) units else 0))
+            .takeLast(MAX_ROWS)
+
+        return Decision(next, record, commonMode, capped)
+    }
+
+    fun afterSuccess(entries: List<Entry>, line: String): List<Entry> =
+        entries.filterNot { it.line == line && it.units == 0 }
+}

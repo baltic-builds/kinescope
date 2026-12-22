@@ -101,7 +101,11 @@ class DpiSearchService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> stopRequested.set(true)
+            ACTION_STOP -> {
+                // Kinescope 001: keep a late stop from creating an idle service.
+                stopRequested.set(true)
+                if (!DpiSearchController.state.value.running) stopSelf(startId)
+            }
             ACTION_START -> {
                 if (!DpiSearchController.state.value.running) {
                     val mode = intent?.getStringExtra(EXTRA_MODE) ?: MODE_MANUAL
@@ -265,6 +269,8 @@ class DpiSearchService : Service() {
                     stopRequested.get() && report.tested == 0 -> R.string.bypass_search_stopped
                     report.tested > 0 -> R.string.dash_refresh_done
                     report.status == RandomCheck.NO_ROUTE -> R.string.bypass_search_no_route
+                    report.status == RandomCheck.NET_CHANGED ->
+                        R.string.bypass_search_network_changed
                     else -> R.string.dash_refresh_nothing
                 },
                 randomResult = report
@@ -283,6 +289,9 @@ class DpiSearchService : Service() {
 
     override fun onDestroy() {
         stopRequested.set(true)
+        // No new work can be accepted after destruction. Let the running
+        // task complete its existing cancellation and cleanup path.
+        executor.shutdown()
         super.onDestroy()
     }
 

@@ -124,10 +124,12 @@ class DownloadService : Service() {
         AppLog.i("DownloadService", "Pause all jobs=${ids.size} hard=$hard")
         for (id in ids) handlePause(id)
         if (!hard) return
-        workerThread?.interrupt()
+        // Kinescope 001: never let a refresh interrupt a publication commit.
+        val active = activeJobId?.let { DownloadJobStore.find(this, it) }
+        if (active?.state != JobState.SAVING) workerThread?.interrupt()
         for (id in ids) {
             val job = DownloadJobStore.find(this, id) ?: continue
-            if (job.state in EXECUTION_STATES) {
+            if (job.state in EXECUTION_STATES && job.state != JobState.SAVING) {
                 lifecycle.interruptJob(job, FailureKind.CANCELLED, getString(R.string.status_interrupted))
             }
         }
@@ -195,7 +197,7 @@ class DownloadService : Service() {
     private fun handleStop(id: String?) {
         if (id.isNullOrBlank()) return
         val job = DownloadJobStore.find(this, id) ?: return
-        if (job.state in TERMINAL_STATES) return
+        if (job.state in TERMINAL_STATES || job.state == JobState.SAVING) return
 
         if (activeJobId == id) {
             JobControls.requested[id] = ControlAction.STOP
@@ -493,7 +495,9 @@ class DownloadService : Service() {
 
         fun pause(context: Context, id: String) = sendControl(context, ACTION_PAUSE, id, foreground = false)
         fun stop(context: Context, id: String) {
-            if (sendControl(context, ACTION_STOP, id, foreground = false)) DownloadQueueBus.remove(id)
+            // Kinescope 001: the service owns removal after a confirmed stop.
+            if (DownloadQueueBus.find(id)?.state == JobState.SAVING) return
+            sendControl(context, ACTION_STOP, id, foreground = false)
         }
         fun resume(context: Context, id: String) = sendControl(context, ACTION_RESUME, id, foreground = true)
 

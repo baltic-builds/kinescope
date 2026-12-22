@@ -175,7 +175,8 @@ private fun StrategyResultsPanel() {
     val listState = rememberLazyListState()
     // Patch 88: one record: every strategy with how many times it worked and how many times it did not.
     var share by remember { mutableStateOf(StrategyReport.build(context)) }
-    val reportLines = share.trimEnd().lines()
+    // Kinescope 001: split the report only when its content changes.
+    val reportLines = remember(share) { share.trimEnd().lines() }
 
     Column(modifier = Modifier.fillMaxSize()) {
         FlowRow(

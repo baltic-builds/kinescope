@@ -69,7 +69,7 @@ fun BypassSettingsSection(requestNotifications: () -> Unit = {}) {
     }
     // Refreshes the on-screen state once the service-run search finishes -- whether that
     // happens while this screen is open or the result is just being picked up on return to it.
-    LaunchedEffect(searchState) {
+    LaunchedEffect(searching, searchState.resultMessageRes, cls) {
         // Read once into a local val: searchState is itself a delegated property
         // (by ...collectAsState()), so Kotlin cannot smart-cast searchState.resultMessageRes
         // directly (same reason vpnErrorRes is extracted from vpnState.errorRes above).
@@ -82,7 +82,9 @@ fun BypassSettingsSection(requestNotifications: () -> Unit = {}) {
         }
     }
     // Patch 53: another connection has its own chain and its own time of the last test.
+    // Kinescope 001: refresh the displayed preference on class changes.
     LaunchedEffect(cls) {
+        enabled = DpiPrefs.isEnabled(context)
         verified = DpiStrategyStore.chain(context, cls).isNotEmpty()
         verifiedAt = DpiPrefs.verifiedAt(context, cls)
     }
@@ -224,7 +226,7 @@ fun BypassSettingsSection(requestNotifications: () -> Unit = {}) {
         Text(stringResource(R.string.bypass_enable), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         FocusRing(shape = MaterialTheme.shapes.extraLarge) {
             KinescopeSwitch(
-                checked = enabled,
+                checked = enabled && verified,
                 enabled = verified && controlsEnabled,
                 onCheckedChange = {
                     enabled = it

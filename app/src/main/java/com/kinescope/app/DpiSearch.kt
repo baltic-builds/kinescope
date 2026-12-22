@@ -238,9 +238,13 @@ internal class DpiStrategySearch(
         val pool = Executors.newFixedThreadPool(hosts.size)
         try {
             val checks = hosts.map { host -> host to pool.submit(Callable { probeHost(session.port, host) }) }
+            // Kinescope 001: one shared deadline for the parallel checks.
+            val probeDeadline = System.nanoTime() +
+                TimeUnit.SECONDS.toNanos(PROBE_DEADLINE_SECONDS)
             val outcomes = checks.map { (host, future) ->
                 host to try {
-                    future.get(PROBE_DEADLINE_SECONDS, TimeUnit.SECONDS)
+                    val remaining = (probeDeadline - System.nanoTime()).coerceAtLeast(0L)
+                    future.get(remaining, TimeUnit.NANOSECONDS)
                 } catch (e: InterruptedException) {
                     throw e
                 } catch (e: Exception) {

@@ -98,3 +98,48 @@ class NetworkCheckTest {
         assertEquals(CheckStage.PROXY, report.failedStage)
     }
 }
+
+/** Kinescope 001: response framing must be independent of read boundaries. */
+class HttpStatusPrefix001Test {
+    private fun feed(prefix: HttpStatusPrefix001, value: String) {
+        val bytes = value.toByteArray(Charsets.US_ASCII)
+        prefix.accept(bytes, bytes.size)
+    }
+
+    @org.junit.Test
+    fun acceptsEveryPossibleSplitOfTheStatusPrefix() {
+        val response = "HTTP/1.1 200 OK\r\n"
+        for (split in 0..response.length) {
+            val prefix = HttpStatusPrefix001()
+            feed(prefix, response.take(split))
+            feed(prefix, response.drop(split))
+            org.junit.Assert.assertTrue("split=$split", prefix.matches)
+        }
+    }
+
+    @org.junit.Test
+    fun acceptsOneByteAtATime() {
+        val prefix = HttpStatusPrefix001()
+        for (character in "HTTP/1.0 204 No Content") {
+            feed(prefix, character.toString())
+        }
+        org.junit.Assert.assertTrue(prefix.matches)
+    }
+
+    @org.junit.Test
+    fun rejectsInvalidAndIncompletePrefixes() {
+        for (value in listOf("", "HT", "HTTP/1", "HTTX/1.", "XHTTP/1.", "HTTP/2.")) {
+            val prefix = HttpStatusPrefix001()
+            feed(prefix, value)
+            org.junit.Assert.assertFalse(value, prefix.matches)
+        }
+    }
+
+    @org.junit.Test
+    fun anInvalidFirstByteCannotBeRepairedByLaterData() {
+        val prefix = HttpStatusPrefix001()
+        feed(prefix, "X")
+        feed(prefix, "HTTP/1.1 200 OK")
+        org.junit.Assert.assertFalse(prefix.matches)
+    }
+}

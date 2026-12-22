@@ -1,5 +1,7 @@
 package com.kinescope.app
 
+import androidx.compose.runtime.saveable.rememberSaveable
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,20 +57,24 @@ internal fun HomeScreen(
     onSignInInstagram: () -> Unit
 ) {
     val spec = LocalAdaptive.current
+    // Kinescope 001: secondary information is composed on demand.
+    var detailsExpanded by rememberSaveable { mutableStateOf(false) }
+    var hintsExpanded by rememberSaveable { mutableStateOf(false) }
     val networkFailure = jobs.any {
-        it.failureKind == FailureKind.NO_INTERNET && it.state in setOf(JobState.INTERRUPTED, JobState.FAILED)
+        it.failureKind == FailureKind.NO_INTERNET &&
+            (it.state == JobState.INTERRUPTED || it.state == JobState.FAILED)
     }
     val verificationFailure = jobs.any {
         it.failureKind == FailureKind.YOUTUBE_VERIFICATION &&
             (it.state == JobState.PAUSED || it.state == JobState.FAILED)
     }
-    var networkBannerDismissed by remember { mutableStateOf(false) }
-    var verificationBannerDismissed by remember { mutableStateOf(false) }
+    var networkBannerDismissed by remember(networkFailure) { mutableStateOf(false) }
+    var verificationBannerDismissed by remember(verificationFailure) { mutableStateOf(false) }
     val instagramFailure = jobs.any {
         it.failureKind == FailureKind.INSTAGRAM_LOGIN &&
             (it.state == JobState.PAUSED || it.state == JobState.FAILED)
     }
-    var instagramBannerDismissed by remember { mutableStateOf(false) }
+    var instagramBannerDismissed by remember(instagramFailure) { mutableStateOf(false) }
 
     val dashboard: @Composable () -> Unit = {
         // Patch 45: the hero card is a dashboard (see BypassDashboard.kt); patch 52: its button sits below it.
@@ -107,6 +113,16 @@ internal fun HomeScreen(
         }
     }
 
+    val details: @Composable () -> Unit = {
+        HomeDetails(
+            showGroups = spec.twoPane || detailsExpanded,
+            groupsAlwaysVisible = spec.twoPane,
+            showHints = hintsExpanded,
+            onGroups = { detailsExpanded = !detailsExpanded },
+            onHints = { hintsExpanded = !hintsExpanded }
+        )
+    }
+
     if (spec.twoPane) {
         Row(
             modifier = Modifier.fillMaxSize(),
@@ -116,35 +132,36 @@ internal fun HomeScreen(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 contentPadding = PaddingValues(bottom = 16.dp)
             ) {
-                item { Column { dashboard(); banners() } }
+                item(key = "home_dashboard") {
+                    Column {
+                        dashboard()
+                        banners()
+                    }
+                }
             }
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 contentPadding = PaddingValues(bottom = 16.dp)
             ) {
-                item {
-                    StrategyGroupsCard()
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
-                item { HintsPanel() }
+                item(key = "home_details") { details() }
             }
         }
     } else {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            // `widthIn` first: after `fillMaxSize` the cap would change nothing (HANDOFF.md, patch 48).
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter
+        ) {
             LazyColumn(
                 modifier = Modifier.widthIn(max = HomeMaxWidth).fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 16.dp)
             ) {
-                item { Column { dashboard(); banners() } }
-                item {
-                    StrategyGroupsCard()
-                    Spacer(modifier = Modifier.height(12.dp))
+                item(key = "home_dashboard") {
+                    Column {
+                        dashboard()
+                        banners()
+                    }
                 }
-                item {
-                    // Patch 55: the hints, below everything else, in a panel that stays.
-                    HintsPanel()
-                }
+                item(key = "home_details") { details() }
             }
         }
     }
@@ -208,6 +225,67 @@ private fun VerificationBanner(
             FocusRing {
                 TextButton(onClick = onSignIn) { Text(stringResource(actionRes)) }
             }
+        }
+    }
+}
+
+@Composable
+private fun HomeDetails(
+    showGroups: Boolean,
+    groupsAlwaysVisible: Boolean,
+    showHints: Boolean,
+    onGroups: () -> Unit,
+    onHints: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (!groupsAlwaysVisible) {
+            HomeDisclosure(
+                title = stringResource(R.string.groups_title),
+                expanded = showGroups,
+                onClick = onGroups
+            )
+        }
+
+        if (showGroups) StrategyGroupsCard()
+
+        HomeDisclosure(
+            title = stringResource(R.string.hints_title),
+            expanded = showHints,
+            onClick = onHints
+        )
+
+        if (showHints) HintsPanel()
+    }
+}
+
+@Composable
+private fun HomeDisclosure(
+    title: String,
+    expanded: Boolean,
+    onClick: () -> Unit
+) {
+    FocusRing(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium
+    ) {
+        TextButton(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onClick
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = stringResource(
+                    if (expanded) R.string.strategy_hide else R.string.strategy_show
+                ),
+                style = MaterialTheme.typography.labelLarge
+            )
         }
     }
 }

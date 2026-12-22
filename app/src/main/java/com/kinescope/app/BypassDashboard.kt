@@ -1,32 +1,17 @@
 package com.kinescope.app
 
 import android.widget.Toast
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -46,12 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -72,9 +52,6 @@ private val SETUP_MESSAGES = setOf(
     R.string.bypass_search_stopped,
     R.string.bypass_operation_failed
 )
-
-/** Buttons keep the 48dp height and the width cap of the old Home button (design.md, patch 36). */
-private val ActionMaxWidth = 360.dp
 
 /** The preferences the dashboard reads; they are plain SharedPreferences, not a flow. */
 private class DashPrefs(
@@ -110,11 +87,10 @@ internal fun BypassDashboard(
     val netClass by NetClassWatcher.state.collectAsState()
     val cls = netClass ?: NetClass.WIFI
 
-    val running = jobs.filter {
+    val activeDownloads = jobs.count {
         it.state == JobState.PREPARING || it.state == JobState.RUNNING ||
             it.state == JobState.PROCESSING || it.state == JobState.SAVING
     }
-    val activeDownloads = running.size
 
     // Read again whenever something that can change them happens: a search starting or finishing, the tunnel coming
     // up or going down (an "Update" from its notification can change the chain), or a pick on this card.
@@ -205,167 +181,200 @@ internal fun BypassDashboard(
     }
 
     val scheme = MaterialTheme.colorScheme
-    val isOn = model.headline == DashHeadline.ON
+
+    // Kinescope 001: one primary control, one readable status.
+    val power = dashPower(model, tunnel.errorRes != null)
+    val connected = model.tunnel == DashTunnelState.ON
+    val warning = model.tunnel == DashTunnelState.NO_ANSWER
+    val starting = model.tunnel == DashTunnelState.STARTING
+    val failed = tunnel.errorRes != null && !tunnel.active && !tunnel.starting
+
     val palette = DashPalette(
-        container = if (isOn) scheme.primaryContainer else scheme.surface,
-        primary = if (isOn) scheme.onPrimaryContainer else scheme.onSurface,
-        secondary = if (isOn) scheme.onPrimaryContainer.copy(alpha = 0.85f) else scheme.onSurfaceVariant,
-        divider = scheme.outline
+        container = scheme.surface,
+        primary = scheme.onSurface,
+        secondary = scheme.onSurfaceVariant,
+        divider = scheme.outlineVariant
     )
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraLarge,
-            color = palette.container,
-            tonalElevation = 2.dp
+    val headline = when {
+        starting -> R.string.bypass_starting_short
+        warning -> R.string.dash_pulse_lost
+        model.headline == DashHeadline.CHECKING -> R.string.dash_headline_checking
+        model.headline == DashHeadline.SETUP -> R.string.dash_headline_setup
+        connected -> R.string.dash_headline_on
+        else -> R.string.dash_headline_off
+    }
+
+    val headlineText = stringResource(headline)
+    val actionDescription = when (power.tap) {
+        DashTap.START_CHECK -> stringResource(R.string.dash_check_ways)
+        DashTap.STOP_CHECK -> stringResource(R.string.bypass_stop_search)
+        DashTap.STOP_TUNNEL -> stringResource(R.string.dash_tunnel_off)
+        DashTap.OPEN_APP -> stringResource(R.string.dash_youtube_label)
+    }
+
+    val setupMessage = search.resultMessageRes?.takeIf { it in SETUP_MESSAGES }
+    val errorRes = tunnel.errorRes
+
+    val detail = when {
+        failed && errorRes != null -> stringResource(errorRes)
+        warning -> stringResource(R.string.dash_youtube_no_answer)
+        starting -> stringResource(R.string.bypass_notification_starting)
+        model.headline == DashHeadline.CHECKING -> null
+        model.headline == DashHeadline.SETUP ->
+            stringResource(setupMessage ?: R.string.dash_sub_setup)
+        netClass == null -> stringResource(R.string.error_no_internet)
+        connected && traffic.position > 0 && traffic.total > 0 ->
+            stringResource(prefs.cls.labelRes()) + " · " +
+                stringResource(R.string.dash_way, traffic.position, traffic.total)
+        else -> stringResource(prefs.cls.labelRes()) + " · " + waysReadyText(prefs)
+    }
+
+    val statusColor = when {
+        failed || warning -> scheme.error
+        connected -> YtOfflineExtras.colors.success
+        else -> palette.primary
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = palette.container,
+        tonalElevation = 0.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        // Patch 55: while the bypass is on, a soft wash from the card's orange towards Google's pale blue, the
-                        // glow of Gemini's "Neural Expressive" look. Patch 56: off, the same glow in a fainter, cooler form (the
-                        // surface towards the pale blue), so the card is never a flat grey slab.
-                        Modifier.background(
-                            Brush.verticalGradient(
-                                if (isOn) {
-                                    listOf(
-                                        scheme.primaryContainer,
-                                        lerp(scheme.primaryContainer, scheme.tertiaryContainer, 0.45f)
-                                    )
-                                } else {
-                                    listOf(scheme.surface, lerp(scheme.surface, scheme.tertiaryContainer, 0.30f))
-                                }
-                            )
-                        )
-                    )
-                    .padding(horizontal = 20.dp, vertical = 22.dp)
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
             ) {
-                val setupMessage = search.resultMessageRes?.takeIf { it in SETUP_MESSAGES }
-                // Patch 90: the big round button first (one control, one meaning per state, see dashPower), then the headline and the line
-                // under it, centred, then the refresh button.
-                val power = dashPower(model, tunnel.errorRes != null)
-                val headlineText = stringResource(
-                    when (model.headline) {
-                        DashHeadline.CHECKING -> R.string.dash_headline_checking
-                        DashHeadline.SETUP -> R.string.dash_headline_setup
-                        DashHeadline.ON -> R.string.dash_headline_on
-                        DashHeadline.OFF -> R.string.dash_headline_off
-                    }
-                )
-                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    PowerCircle(state = power, description = headlineText) {
-                        when (power.tap) {
-                            DashTap.START_CHECK -> startCheck()
-                            DashTap.STOP_CHECK -> DpiSearchService.stop(context)
-                            DashTap.OPEN_APP -> onOpenApp()
-                            DashTap.STOP_TUNNEL -> onStopTunnel()
-                        }
+                PowerCircle(
+                    state = power,
+                    description = "$headlineText. $actionDescription"
+                ) {
+                    when (power.tap) {
+                        DashTap.START_CHECK -> startCheck()
+                        DashTap.STOP_CHECK -> DpiSearchService.stop(context)
+                        DashTap.OPEN_APP -> onOpenApp()
+                        DashTap.STOP_TUNNEL -> onStopTunnel()
                     }
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Text(
+                text = headlineText,
+                style = MaterialTheme.typography.headlineSmall,
+                color = statusColor,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (detail != null) {
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = headlineText,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = palette.primary,
+                    text = detail,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (failed || warning) scheme.error else palette.secondary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(modifier = Modifier.height(2.dp))
+            }
+
+            if (model.showSetupAction) {
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    text = when (model.headline) {
-                        DashHeadline.CHECKING -> stringResource(R.string.dash_sub_checking)
-                        DashHeadline.SETUP -> stringResource(setupMessage ?: R.string.dash_sub_setup)
-                        DashHeadline.ON, DashHeadline.OFF -> waysReadyText(prefs)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.secondary,
+                    text = stringResource(R.string.dash_check_ways),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (model.checkEnabled) scheme.primary else palette.secondary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
-                // Patch 56: the refresh button: it checks five random ways now.
-                if (model.showRefresh) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        RefreshButton(enabled = model.refreshEnabled, palette = palette, onClick = startRefresh)
-                    }
-                }
-                // What the last refresh (or the twice-a-day check) found, until the next search starts.
-                val randomResult = search.randomResult
-                if (model.showControls && !search.running && randomResult != null) {
-                    Spacer(modifier = Modifier.height(6.dp))
+                CheckHint(model.checkHint, palette)
+            }
+
+            if (model.showSearchStrip) {
+                Spacer(Modifier.height(12.dp))
+                SearchStrip(
+                    progress = search.progress,
+                    random = search.random,
+                    full = search.full,
+                    palette = palette,
+                    onStop = { DpiSearchService.stop(context) }
+                )
+            }
+
+            if (model.showControls) {
+                Spacer(Modifier.height(14.dp))
+                HorizontalDivider(color = palette.divider)
+
+                AutomaticStrategySection(
+                    prefs = prefs,
+                    model = model,
+                    palette = palette,
+                    onAuto = setAuto,
+                    onSelect = selectStrategy
+                )
+            }
+
+            if (model.showRefresh) {
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        text = if (randomResult.tested > 0) {
-                            stringResource(
-                                R.string.dash_refresh_result,
-                                randomResult.tested,
-                                randomResult.works,
-                                randomResult.added,
-                                randomResult.removed
-                            )
-                        } else {
-                            stringResource(search.resultMessageRes ?: R.string.dash_refresh_nothing)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.secondary
+                        text = stringResource(R.string.dash_refresh_cd),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = palette.secondary,
+                        modifier = Modifier.weight(1f)
                     )
-                }
-
-                if (model.showSearchStrip) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    SearchStrip(
-                        progress = search.progress,
-                        random = search.random,
-                        full = search.full,
+                    RefreshButton(
+                        enabled = model.refreshEnabled,
                         palette = palette,
-                        onStop = { DpiSearchService.stop(context) }
-                    )
-                }
-
-                if (model.showSetupAction) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    FocusRing(modifier = Modifier.widthIn(max = ActionMaxWidth).fillMaxWidth()) {
-                        ActionButton(
-                            text = stringResource(R.string.dash_check_ways),
-                            onClick = startCheck,
-                            enabled = model.checkEnabled
-                        )
-                    }
-                    CheckHint(model.checkHint, palette)
-                }
-
-                if (model.showControls) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    HorizontalDivider(color = palette.divider)
-                    // Patch 55: the heartbeat line: a green pulse while the bypass carries traffic, a red flat line when the connection is lost.
-                    HeartbeatLine(
-                        pulse = model.pulse,
-                        description = stringResource(
-                            when (model.pulse) {
-                                DashPulse.ALIVE -> R.string.dash_pulse_alive
-                                DashPulse.LOST -> R.string.dash_pulse_lost
-                                DashPulse.IDLE -> R.string.dash_pulse_idle
-                            }
-                        )
-                    )
-                    HorizontalDivider(color = palette.divider)
-                    AutomaticStrategySection(
-                        prefs = prefs,
-                        model = model,
-                        palette = palette,
-                        onAuto = setAuto,
-                        onSelect = selectStrategy
+                        onClick = startRefresh
                     )
                 }
             }
-        }
 
-        if (model.showControls) {
-            // Patch 92: the old "Watch YouTube" button is gone: the round button of the card does its job (`DashTap.OPEN_APP`).
-            // Patch 64: the tunnel's status bar, an indicator only; the round button above is the one control.
-            Spacer(modifier = Modifier.height(14.dp))
-            TunnelStatusBar(model = model, traffic = traffic, event = routerEvent, errorRes = tunnel.errorRes, onStop = onStopTunnel)
+            val randomResult = search.randomResult
+            if (!search.running && randomResult != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = if (randomResult.tested > 0) {
+                        stringResource(
+                            R.string.dash_refresh_result,
+                            randomResult.tested,
+                            randomResult.works,
+                            randomResult.added,
+                            randomResult.removed
+                        )
+                    } else {
+                        stringResource(
+                            search.resultMessageRes ?: R.string.dash_refresh_nothing
+                        )
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.secondary,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            val lastEvent = routerEvent
+            if ((connected || warning) && lastEvent != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = routerEventText(lastEvent),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.secondary,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }
@@ -475,133 +484,6 @@ private fun SearchStrip(
     }
 }
 
-/**
- * Patch 64: the tunnel's status bar, below the round button. It is an indicator, not a switch: the round button starts the tunnel. The bar is
- * empty while the tunnel is off, a band sweeps along it while the tunnel starts, it fills with green once the tunnel carries traffic (a
- * light moves along the fill while it does), and it fills in amber, pulsing, when the app sends and nothing comes back. Under it: the
- * state, the way in use and the router's last change. A small "Turn off" is the only control (the notification has the same one).
- */
-@Composable
-private fun TunnelStatusBar(
-    model: BypassDashboardModel,
-    traffic: TunnelTraffic,
-    event: RouterEvent?,
-    errorRes: Int?,
-    onStop: () -> Unit
-) {
-    val scheme = MaterialTheme.colorScheme
-    val state = model.tunnel
-    val barColor = when (state) {
-        DashTunnelState.ON -> YtOfflineExtras.colors.success
-        DashTunnelState.NO_ANSWER -> YtOfflineExtras.colors.warning
-        DashTunnelState.STARTING -> scheme.primary
-        DashTunnelState.OFF -> scheme.outline
-    }
-    val statusColor = when {
-        state == DashTunnelState.NO_ANSWER -> YtOfflineExtras.colors.warning
-        state == DashTunnelState.OFF && errorRes != null -> scheme.error
-        else -> scheme.onSurfaceVariant
-    }
-    val statusText = when (state) {
-        DashTunnelState.OFF -> stringResource(errorRes ?: R.string.bypass_home_hint)
-        DashTunnelState.STARTING -> stringResource(R.string.bypass_starting_short)
-        DashTunnelState.ON -> stringResource(R.string.dash_youtube_on)
-        DashTunnelState.NO_ANSWER -> stringResource(R.string.dash_youtube_no_answer)
-    }
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.dash_youtube_label),
-                style = MaterialTheme.typography.titleSmall,
-                color = scheme.onSurface,
-                modifier = Modifier.weight(1f)
-            )
-            if (state != DashTunnelState.OFF) {
-                FocusRing {
-                    TextButton(onClick = onStop) { Text(stringResource(R.string.dash_tunnel_off)) }
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        TunnelBar(state = state, color = barColor, track = scheme.onSurface.copy(alpha = 0.10f))
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(text = statusText, style = MaterialTheme.typography.bodySmall, color = statusColor)
-        if ((state == DashTunnelState.ON || state == DashTunnelState.NO_ANSWER) && traffic.position > 0) {
-            Text(
-                text = stringResource(R.string.dash_way, traffic.position, traffic.total),
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant
-            )
-        }
-        if ((state == DashTunnelState.ON || state == DashTunnelState.NO_ANSWER) && event != null) {
-            Text(text = routerEventText(event), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-        }
-    }
-}
-
-/** The drawing of [TunnelStatusBar]: a rounded track, the fill and the moving light (see there for what each state looks like). */
-@Composable
-private fun TunnelBar(state: DashTunnelState, color: Color, track: Color) {
-    val transition = rememberInfiniteTransition(label = "tunnel-bar")
-    val sweep by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1300, easing = LinearEasing)),
-        label = "sweep"
-    )
-    val pulse by transition.animateFloat(
-        initialValue = 0.55f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-        label = "pulse"
-    )
-    val fill by animateFloatAsState(
-        targetValue = if (state == DashTunnelState.ON || state == DashTunnelState.NO_ANSWER) 1f else 0f,
-        animationSpec = tween(900),
-        label = "fill"
-    )
-    Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(10.dp)
-            .clip(CircleShape)
-    ) {
-        val width = size.width
-        val height = size.height
-        drawRect(track)
-        if (state == DashTunnelState.STARTING) {
-            val band = width * 0.35f
-            val x = -band + (width + band) * sweep
-            drawRect(color, topLeft = Offset(x, 0f), size = Size(band, height))
-        }
-        if (fill > 0f) {
-            val filled = width * fill
-            val alpha = if (state == DashTunnelState.NO_ANSWER) pulse else 1f
-            drawRect(
-                brush = Brush.horizontalGradient(
-                    colors = listOf(color.copy(alpha = alpha), lerp(color, Color.White, 0.25f).copy(alpha = alpha)),
-                    startX = 0f,
-                    endX = filled
-                ),
-                size = Size(filled, height)
-            )
-            if (state == DashTunnelState.ON) {
-                val band = width * 0.25f
-                val x = -band + (width + band) * sweep
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.35f), Color.Transparent),
-                        startX = x,
-                        endX = x + band
-                    ),
-                    topLeft = Offset(x, 0f),
-                    size = Size(band, height)
-                )
-            }
-        }
-    }
-}
-
 /** Patch 58: the automatic switch and, while it is off, the current class's five best manual choices. */
 @Composable
 private fun AutomaticStrategySection(
@@ -619,7 +501,7 @@ private fun AutomaticStrategySection(
                 enabled = model.strategiesEnabled,
                 role = Role.Switch,
                 onValueChange = onAuto
-            ).padding(vertical = 14.dp),
+            ).padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -629,16 +511,13 @@ private fun AutomaticStrategySection(
                     style = MaterialTheme.typography.titleSmall,
                     color = palette.primary
                 )
-                Text(
-                    text = stringResource(if (auto) R.string.dash_strategy_auto_on else R.string.dash_strategy_auto_off),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.secondary
-                )
-                Text(
-                    text = stringResource(prefs.cls.labelRes()),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.secondary
-                )
+                if (!auto) {
+                    Text(
+                        text = stringResource(R.string.dash_strategy_auto_off),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.secondary
+                    )
+                }
             }
             KinescopeSwitch(checked = auto, onCheckedChange = null, enabled = model.strategiesEnabled)
         }
@@ -705,32 +584,5 @@ private fun ManualStrategyDropdown(
                 }
             }
         }
-    }
-    Text(
-        text = stringResource(R.string.dash_strategy_manual_hint),
-        style = MaterialTheme.typography.bodySmall,
-        color = palette.secondary,
-        modifier = Modifier.padding(top = 4.dp)
-    )
-}
-
-/**
- * Patch 48: the height is a minimum (a control token: 48dp touch, 56dp TV), not a fixed height. A fixed 48dp
- * clipped the second line of "Watch YouTube" (longer in Russian) at a large font size or in a narrow pane; now the
- * button grows with its label.
- */
-@Composable
-private fun ActionButton(text: String, onClick: () -> Unit, enabled: Boolean = true) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        // Patch 56: a fully rounded (pill) button, as in Google's current design.
-        shape = CircleShape,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = LocalAdaptive.current.controlHeightDp.dp),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)
-    ) {
-        Text(text = text, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
     }
 }

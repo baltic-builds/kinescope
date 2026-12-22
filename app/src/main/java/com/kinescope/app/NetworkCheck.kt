@@ -301,28 +301,32 @@ internal class NetworkCheck(
         stages += StageResult(CheckStage.DNS, true, "${addresses.size} address(es)")
         DnsFallback.remember(host, addresses)
 
-        val socket = Socket()
-        try {
-            var lastError: IOException? = null
-            var connected = false
-            for (address in addresses.take(MAX_ADDRESS_ATTEMPTS)) {
+        // Kinescope 001: a failed Socket.connect can invalidate that socket.
+        var lastError: IOException? = null
+        for (address in addresses.take(MAX_ADDRESS_ATTEMPTS)) {
+            val socket = Socket()
+            try {
                 try {
                     socket.connect(InetSocketAddress(address, port), stageTimeoutMs)
-                    connected = true
-                    break
+                    socket.soTimeout = stageTimeoutMs
                 } catch (e: IOException) {
                     lastError = e
+                    continue
                 }
-            }
-            if (!connected) {
-                stages += StageResult(CheckStage.TCP, false, lastError?.let { describe(it) } ?: "no address")
+
+                stages += StageResult(CheckStage.TCP, true, "connected")
+                stages += secure.probe(socket, host, port, stageTimeoutMs)
                 return PathResult(false, stages)
+            } finally {
+                closeQuietly(socket)
             }
-            stages += StageResult(CheckStage.TCP, true, "connected")
-            stages += secure.probe(socket, host, port, stageTimeoutMs)
-        } finally {
-            closeQuietly(socket)
         }
+
+        stages += StageResult(
+            CheckStage.TCP,
+            false,
+            lastError?.let { describe(it) } ?: "no address"
+        )
         return PathResult(false, stages)
     }
 
@@ -435,7 +439,7 @@ internal class NetworkCheck(
             var sawEof = false
             while (total < maxBytes && System.nanoTime() < deadline) {
                 val read = try {
-                    ssl.inputStream.read(buffer)
+                    ssl.inputStream.read(buffer, 0, minOf(buffer.size, maxBytes - total))
                 } catch (e: IOException) {
                     break // a stall (read timeout) or a cut connection: judge by what arrived
                 }
@@ -497,10 +501,10 @@ internal class NetworkCheck(
             val buffer = ByteArray(8 * 1024)
             var total = 0
             var sawEof = false
-            var statusOk = false
+            val statusPrefix = HttpStatusPrefix001()
             while (total < maxBytes && System.nanoTime() < deadline) {
                 val read = try {
-                    ssl.inputStream.read(buffer)
+                    ssl.inputStream.read(buffer, 0, minOf(buffer.size, maxBytes - total))
                 } catch (e: IOException) {
                     break
                 }
@@ -508,11 +512,11 @@ internal class NetworkCheck(
                     sawEof = true
                     break
                 }
-                if (total == 0 && read >= 7) statusOk = String(buffer, 0, 7, Charsets.US_ASCII).startsWith("HTTP/1.")
+                statusPrefix.accept(buffer, read)
                 total += read
             }
             val elapsedMs = ((System.nanoTime() - startedAt) / 1_000_000L).coerceAtLeast(1L)
-            if (!statusOk) return null
+            if (!statusPrefix.matches) return null
             if (total < LOAD_MIN_BYTES && !(sawEof && total >= LOAD_MIN_EOF_BYTES)) return null
             return Fetch(total, handshakeMs, elapsedMs)
         } catch (e: InterruptedException) {
@@ -695,5 +699,36 @@ internal class NetworkCheck(
             "i.ytimg.com" to "/vi/dQw4w9WgXcQ/hqdefault.jpg",
             "redirector.googlevideo.com" to "/generate_204"
         )
+    }
+}
+
+/**
+ * Kinescope 001: an HTTP status prefix can span several TLS reads.
+ * Retain only the matching position, never a page or response header.
+ */
+internal class HttpStatusPrefix001 {
+    private var position = 0
+    private var invalid = false
+
+    val matches: Boolean
+        get() = !invalid && position == PREFIX.length
+
+    fun accept(bytes: ByteArray, count: Int) {
+        require(count in 0..bytes.size)
+        if (invalid || matches) return
+
+        var index = 0
+        while (index < count && position < PREFIX.length) {
+            if ((bytes[index].toInt() and 0xff) != PREFIX[position].code) {
+                invalid = true
+                return
+            }
+            position++
+            index++
+        }
+    }
+
+    private companion object {
+        const val PREFIX = "HTTP/1."
     }
 }

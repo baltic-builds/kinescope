@@ -240,9 +240,8 @@ private fun KinescopeApp(
         library = withContext(Dispatchers.IO) { MediaStorage.listPublished(context) }
     }
 
-    LaunchedEffect(completionVersion) { loadLibrary() }
-    // Patch 51: the library is its own screen now; read it again whenever it is opened.
-    LaunchedEffect(section) {
+    // Kinescope 001: avoid duplicate and off-screen library reads.
+    LaunchedEffect(section, completionVersion) {
         if (section == AppSection.LIBRARY) loadLibrary()
     }
 
@@ -252,7 +251,10 @@ private fun KinescopeApp(
 
     fun runUpdate() {
         isUpdating = true
-        val engineBusy = jobs.any { it.state in setOf(JobState.PREPARING, JobState.RUNNING, JobState.PROCESSING, JobState.SAVING) }
+        val engineBusy = jobs.any {
+            it.state == JobState.PREPARING || it.state == JobState.RUNNING ||
+                it.state == JobState.PROCESSING || it.state == JobState.SAVING
+        }
         updateStatus = context.getString(if (engineBusy) R.string.update_waiting_for_idle else R.string.update_checking)
         scope.launch {
             val result = withContext(Dispatchers.IO) { YtDlpUpdater.updateBlocking(context) }
@@ -411,7 +413,10 @@ private fun KinescopeApp(
                 AppSection.HOME -> HomeScreen(
                     jobs = jobs,
                     bypassState = bypassState,
-                    onStopTunnel = { BypassVpnService.stop(context) },
+                    onStopTunnel = {
+                        openYouTubeWhenReady = false
+                        BypassVpnService.stop(context)
+                    },
                     onOpenApp = { startBypass(openApp = true) },
                     requestNotifications = requestNotifications,
                     onSignIn = { section = AppSection.YOUTUBE_AUTH },

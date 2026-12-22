@@ -118,12 +118,13 @@ object DpiBypass {
      */
     internal fun recordSearch(context: Context, cls: NetClass, results: List<StrategyResult>): Boolean {
         val now = NetworkState.connectionClass(context)
-        if (now != null && now != cls) {
-            AppLog.w("DpiBypass", "search net-changed from=${cls.key} to=${now.key}; results dropped")
+        // Kinescope 001: an absent network cannot validate a search.
+        if (now != cls) {
+            AppLog.w("DpiBypass", "search net-changed from=${cls.key} to=${now?.key ?: "none"}; results dropped")
             return false
         }
         // Patch 54: a strategy the engine could not even connect with says nothing about the strategy: it is not a failed test.
-        val usable = withoutReachFaults(results)
+        val usable = withoutReachFaults(results).filter { it.started }
         if (usable.size != results.size) {
             AppLog.w("DpiBypass", "search net=${cls.key} dropped=${results.size - usable.size} (the engine could not reach the host)")
         }
@@ -137,6 +138,7 @@ object DpiBypass {
                     "families=${usable.map { StrategyCluster.key(it.line) }.distinct().size}: failed tests not recorded"
             )
         }
+        if (recorded.isEmpty()) return true
         DpiResultsStore.save(context, cls, recorded)
         // Patch 62: and the long record: every strategy that really started counts as one test, for good.
         DpiLedgerStore.recordTests(context, cls, recorded)
@@ -220,10 +222,24 @@ object DpiBypass {
         keepProven: Boolean = false,
         partial: Boolean = false
     ): Boolean {
-        val ranked = DpiStrategySearch.ranked(results)
+        if (NetworkState.connectionClass(context) != cls) return false
+
+        // Never turn an incomplete engine start or a route fault into a failed strategy.
+        val usable = withoutReachFaults(results).filter { it.started }
+        val outage = OutageGuard.isOutage(usable)
+        val applicable = if (outage) OutageGuard.recordable(usable) else usable
+
+        // An outage may contribute positive evidence but must not evict a working chain.
+        if (outage && DpiStrategyStore.verifiedChain(context, cls).isNotEmpty()) {
+            AppLog.i("DpiBypass", "search net=${cls.key} outage: keeping existing chain")
+            return false
+        }
+
+        val ranked = DpiStrategySearch.ranked(applicable)
         if (ranked.isEmpty()) return false
         // Patch 54: a strategy the engine could not connect with is neither a pass nor a failure.
-        val failed = results.filter { !it.fullPass && !it.connectFault }.map { it.line }.toSet()
+        val failed = applicable.filter { !it.fullPass && !it.connectFault }
+            .map { it.line }.toSet()
         val now = System.currentTimeMillis()
         val ratings = DpiPrefs.ratings(context, cls, now)
         val pinned = DpiPrefs.pinned(context, cls)

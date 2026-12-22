@@ -57,22 +57,7 @@ internal fun StrategyPicker(
     // Patch 53: the list is the connection's (Wi-Fi or mobile data): its tests, its pin and its ratings.
     val netClass by NetClassWatcher.state.collectAsState()
     val cls = netClass ?: NetClass.WIFI
-    val results = remember(version, refreshKey, cls) { DpiResultsStore.load(context, cls) }
-    val ratings = remember(version, refreshKey, cls) { DpiPrefs.ratings(context, cls) }
-    val candidates = remember(version, refreshKey) { DpiStrategyStore.candidates(context) }
-    val pinned = remember(version, refreshKey, cls) { DpiPrefs.pinned(context, cls) }
-    // Patch 51: every strategy is shown by its colour name instead of a position number.
-    val names = remember(version, refreshKey) { DpiStrategyStore.names(context) }
-    val rows = remember(candidates, results, ratings, pinned) {
-        candidates.mapIndexed { index, line -> PickerRow(index + 1, line, results[line]) }
-            .sortedWith(
-                compareByDescending<PickerRow> { it.line == pinned }
-                    .thenByDescending { ratings[it.line] ?: -1 }
-                    .thenByDescending { it.result?.passed == true }
-                    .thenBy { it.number }
-            )
-    }
-
+    // Kinescope 001: do not read or sort the complete list while collapsed.
     Spacer(Modifier.height(8.dp))
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -96,6 +81,22 @@ internal fun StrategyPicker(
         }
     }
     if (!expanded) return
+
+    val results = remember(version, refreshKey, cls) { DpiResultsStore.load(context, cls) }
+    val ratings = remember(version, refreshKey, cls) { DpiPrefs.ratings(context, cls) }
+    val candidates = remember(version, refreshKey) { DpiStrategyStore.candidates(context) }
+    val pinned = remember(version, refreshKey, cls) { DpiPrefs.pinned(context, cls) }
+    // Patch 51: every strategy is shown by its colour name instead of a position number.
+    val names = remember(version, refreshKey) { DpiStrategyStore.names(context) }
+    val rows = remember(candidates, results, ratings, pinned) {
+        candidates.mapIndexed { index, line -> PickerRow(index + 1, line, results[line]) }
+            .sortedWith(
+                compareByDescending<PickerRow> { it.line == pinned }
+                    .thenByDescending { ratings[it.line] ?: -1 }
+                    .thenByDescending { it.result?.passed == true }
+                    .thenBy { it.number }
+            )
+    }
 
     Text(
         stringResource(R.string.strategy_picker_hint),

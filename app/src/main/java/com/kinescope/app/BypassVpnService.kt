@@ -644,7 +644,16 @@ class BypassVpnService : VpnService() {
                 if (TunnelStartupPolicy.accepts(health.ok, stopRequested.get())) {
                     // A confirmed working fallback is evidence that these routes failed on THIS network.
                     // Patch 61: failing the one-host start-up check is weak evidence (SOFT_BAD), not a failure in real use.
-                    TunnelStartupPolicy.failuresToLearn(failedLines, line).forEach {
+                    val observations = if (
+                        !stopRequested.get() &&
+                        NetClassWatcher.state.value == cls &&
+                        isCurrent()
+                    ) {
+                        TunnelStartupPolicy.failuresToLearn(failedLines, line)
+                    } else {
+                        emptyList()
+                    }
+                    observations.forEach {
                         DpiPrefs.quarantine(this, cls, it, outcome = StrategyOutcome.SOFT_BAD)
                     }
                     return RouteChoice(candidate, line, chain, false)
@@ -777,6 +786,26 @@ class BypassVpnService : VpnService() {
         }
         if (tick % NOTIFICATION_CHECK_TICKS == 0) ensureNotificationVisible()
         if (!updating && !restarting) followConnection()
+        if (stopRequested.get()) return false
+
+        // A handover or an offline interval is not evidence about a strategy.
+        if (!updating && !restarting && NetClassWatcher.state.value != tunnelClass) {
+            failStreak = 0
+            oneWayStreak = 0
+            stallState = StallState()
+            val now = SystemClock.elapsedRealtime()
+            val counters = TunnelCounters.fromStats(
+                runCatching { TProxyService.TProxyGetStats() }.getOrNull()
+            )
+            if (counters != null) {
+                stallPrevious = counters
+                flowPrevious = counters
+            }
+            stallPreviousAt = now
+            nextStallSampleAt = now + TunnelStall.SAMPLE_MS
+            nextFlowCheckAt = now + FLOW_INTERVAL_MS
+            return true
+        }
         if (!updating && !restarting && SystemClock.elapsedRealtime() >= nextStallSampleAt) {
             checkTunnelStall()
             if (stopRequested.get()) return false
@@ -912,7 +941,19 @@ class BypassVpnService : VpnService() {
         val session = engineSession ?: return
         val line = currentLine ?: return
         if (NetworkState.snapshot(this).kind == "none") return
+        val observedClass = tunnelClass
         val load = DpiBypass.checkLoad(session.port, PROBE_CONNECTIONS)
+
+        // Kinescope 001: ignore observations from a previous connection.
+        if (
+            stopRequested.get() || restarting || updating ||
+            !isCurrent() || engineSession !== session ||
+            currentLine != line || tunnelClass != observedClass ||
+            NetClassWatcher.state.value != observedClass
+        ) {
+            failStreak = 0
+            return
+        }
         // Patch 63: a failed probe is only a synthetic witness. Real data that reached the app a moment ago, or a dead system name lookup
         // (the probe connects by name), outweigh it; see ProbeJudge for the report this comes from.
         val sinceRealData = lastRealRxAt.takeIf { it > 0L }?.let { SystemClock.elapsedRealtime() - it }
@@ -983,7 +1024,14 @@ class BypassVpnService : VpnService() {
         }
         // Patch 46: a window in which real data came back to the YouTube app is proof that this strategy carries real
         // traffic. Remember it once per tunnel run; the chain then puts it first and keeps the others in order of success.
-        if (provedLine != line && TunnelFlow.proves(previous, current)) {
+        if (
+            provedLine != line &&
+            !stopRequested.get() &&
+            !restarting &&
+            isCurrent() &&
+            NetClassWatcher.state.value == tunnelClass &&
+            TunnelFlow.proves(previous, current)
+        ) {
             provedLine = line
             earlyDeaths.remove(line)
             exhaustRetries = 0
@@ -1052,6 +1100,14 @@ class BypassVpnService : VpnService() {
     private fun rotateStrategy(line: String, kind: RouterEventKind, why: String = kind.name.lowercase()) {
         if (stopRequested.get()) return
         val cls = tunnelClass
+        if (!isCurrent() || currentLine != line) return
+
+        val connectionChanged = NetClassWatcher.state.value != cls
+        if (connectionChanged && kind != RouterEventKind.TRANSPORT) {
+            failStreak = 0
+            oneWayStreak = 0
+            return
+        }
         var chain = DpiStrategyStore.chain(this, cls)
         var alternatives = chain.count { it != line }
         // Patch 59: a chain with nothing left to switch to gets one short search for spare strategies per tunnel run.
@@ -1088,6 +1144,15 @@ class BypassVpnService : VpnService() {
                 return
             }
             RotationDecision.GO -> Unit
+        }
+        if (stopRequested.get() || !isCurrent() || currentLine != line) return
+        if (NetClassWatcher.state.value != cls) {
+            // A dead transport may still need rebuilding after a handover.
+            if (kind == RouterEventKind.TRANSPORT) {
+                BypassVpnController.publishEvent(RouterEventKind.RECONNECTED)
+                restartTunnel()
+            }
+            return
         }
         rotations.addLast(now)
         // Patch 61: a stall (the app waited, nothing came back) is weak evidence; a failed probe, a one-way window or a dead transport is not.
